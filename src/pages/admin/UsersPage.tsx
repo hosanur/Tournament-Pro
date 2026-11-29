@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Search, ShieldCheck, UserCog } from 'lucide-react';
+import { Search, ShieldCheck, Trash2, UserCog } from 'lucide-react';
 import { Avatar, PageHeader, SectionTitle } from '@/components/ui/common';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/ui/Feedback';
-import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog, Modal } from '@/components/ui/Modal';
 import { PermissionGate } from '@/components/auth/RouteGuards';
 import { RoleBadge, UserStatusBadge } from '@/components/domain/RoleBadge';
 import { ALL_ROLES, PERMISSION_GROUPS, PERMISSION_LABELS, ROLE_LABELS } from '@/lib/permissions';
@@ -30,6 +30,8 @@ export function UsersPage() {
   const [editing, setEditing] = useState<EditState | null>(null);
   const [saving, setSaving] = useState(false);
   const [approvingUid, setApprovingUid] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AppUser | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const isApprover =
     profile?.status === 'active' &&
@@ -96,12 +98,26 @@ export function UsersPage() {
     }
   };
 
+  const remove = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await functionsApi.deleteUser(deleteTarget.uid);
+      notify(`${deleteTarget.displayName} deleted.`, 'success');
+      setDeleteTarget(null);
+    } catch (deleteError) {
+      notify(toFriendlyError(deleteError), 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="stack">
       <PageHeader
         eyebrow="Administration"
         title="Users & roles"
-        description="Review accounts, approve pending staff, assign roles and fine-grained permission overrides. Changes are enforced server-side."
+        description="Review accounts, approve pending staff, assign roles, remove access and delete accounts. Changes are enforced server-side."
         actions={<PermissionGate permission="users.manage"><span className="badge badge-brand"><ShieldCheck size={13} /> Manage access enabled</span></PermissionGate>}
       />
 
@@ -165,6 +181,16 @@ export function UsersPage() {
                             </button>
                           )}
                           <button type="button" className="btn btn-glass btn-sm" onClick={() => openEditor(user)}>Edit access</button>
+                          {user.uid !== profile?.uid && user.email.toLowerCase() !== 'hossenahmedjony@gmail.com' && (
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm btn-icon"
+                              aria-label={`Delete ${user.displayName}`}
+                              onClick={() => setDeleteTarget(user)}
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          )}
                         </div>
                       </PermissionGate>
                     </td>
@@ -263,6 +289,17 @@ export function UsersPage() {
           </div>
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete this account?"
+        message={`“${deleteTarget?.displayName ?? ''}” (${deleteTarget?.email ?? ''}) will lose access immediately. The Supabase Auth identity and staff profile are permanently deleted; audit history is kept.`}
+        confirmLabel="Delete account"
+        danger
+        busy={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void remove()}
+      />
     </div>
   );
 }

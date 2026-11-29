@@ -1,13 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { FileText, Plus, Save } from 'lucide-react';
+import { FileText, Plus, Save, Trash2 } from 'lucide-react';
 import { GlassCard, PageHeader, SectionTitle } from '@/components/ui/common';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/ui/Feedback';
+import { ConfirmDialog } from '@/components/ui/Modal';
 import { PermissionGate } from '@/components/auth/RouteGuards';
 import { useSiteContent } from '@/hooks/useDomainData';
 import { toFriendlyError } from '@/lib/errors';
 import { formatDateTime } from '@/lib/format';
-import { updateSiteContent } from '@/services/database-service';
+import { deleteSiteContent, updateSiteContent } from '@/services/database-service';
 import { useToast } from '@/store/ToastProvider';
+import type { SiteContent } from '@/types';
 
 interface NewContent {
   key: string;
@@ -24,6 +26,8 @@ export function ContentPage() {
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [newContent, setNewContent] = useState<NewContent>(emptyNewContent);
   const [creating, setCreating] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<SiteContent | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     setDrafts(Object.fromEntries(content.map((row) => [row.key, row.value])));
@@ -61,12 +65,31 @@ export function ContentPage() {
     }
   };
 
+  const remove = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteSiteContent(deleteTarget.key);
+      setDrafts((current) => {
+        const next = { ...current };
+        delete next[deleteTarget.key];
+        return next;
+      });
+      notify(`“${deleteTarget.label || deleteTarget.key}” deleted from the public website.`, 'success');
+      setDeleteTarget(null);
+    } catch (deleteError) {
+      notify(toFriendlyError(deleteError), 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="stack">
       <PageHeader
         eyebrow="Communication"
         title="Website content"
-        description="Edit the words visitors see on the public site. Every save is audited and streams to all open pages."
+        description="Add, edit or delete the words visitors see on the public site. Every change is audited and streams to all open pages."
         actions={<PermissionGate permission="content.manage"><span className="badge badge-brand"><Save size={13} /> Live content editing</span></PermissionGate>}
       />
 
@@ -92,14 +115,24 @@ export function ContentPage() {
                     </span>
                   </div>
                   <PermissionGate permission="content.manage">
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => save(row.key, row.label)}
-                      disabled={savingKey === row.key || (drafts[row.key] ?? '') === row.value}
-                    >
-                      {savingKey === row.key && <span className="spinner" />} Save changes
-                    </button>
+                    <div className="row" style={{ gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => save(row.key, row.label)}
+                        disabled={savingKey === row.key || (drafts[row.key] ?? '') === row.value}
+                      >
+                        {savingKey === row.key && <span className="spinner" />} Save changes
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm btn-icon"
+                        aria-label={`Delete ${row.label || row.key}`}
+                        onClick={() => setDeleteTarget(row)}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
                   </PermissionGate>
                 </div>
                 <textarea
@@ -140,6 +173,17 @@ export function ContentPage() {
           </form>
         </GlassCard>
       </PermissionGate>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete this content block?"
+        message={`“${deleteTarget?.label || deleteTarget?.key || ''}” will be removed from the public website. Any page still referencing its key will fall back to empty text.`}
+        confirmLabel="Delete content"
+        danger
+        busy={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void remove()}
+      />
     </div>
   );
 }

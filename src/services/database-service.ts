@@ -465,6 +465,33 @@ export async function createMatch(input: MatchInput): Promise<string> {
   return String(data.id);
 }
 
+export interface UpdateMatchInput extends MatchInput {
+  id: string;
+}
+
+/** Audited metadata edit; scores and clock state stay derived from the event ledger. */
+export async function updateMatch(input: UpdateMatchInput): Promise<void> {
+  const supabase = getSupabase();
+  const { error } = await supabase.rpc('update_match', {
+    p_match_id: input.id,
+    p_tournament_id: input.tournamentId,
+    p_fixture_id: input.fixtureId ?? null,
+    p_title: input.title.trim(),
+    p_team_a: input.teamA.trim(),
+    p_team_b: input.teamB.trim(),
+    p_team_a_id: input.teamAId ?? null,
+    p_team_b_id: input.teamBId ?? null,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+}
+
+/** Audited match deletion. The event ledger is removed by the database cascade. */
+export async function deleteMatch(id: string): Promise<void> {
+  const supabase = getSupabase();
+  const { error } = await supabase.rpc('delete_match', { p_match_id: id });
+  if (error) throw new Error(toFriendlyError(error));
+}
+
 export interface FixtureConfigRecord {
   tournamentId: string;
   config: FixtureConfig;
@@ -1005,5 +1032,12 @@ export async function updateSiteContent(key: string, value: string, label?: stri
     p_value: value,
     p_label: label ?? null,
   });
+  if (error) throw new Error(toFriendlyError(error));
+}
+
+/** Audited, server-side website content deletion. */
+export async function deleteSiteContent(key: string): Promise<void> {
+  const supabase = getSupabase();
+  const { error } = await supabase.rpc('delete_site_content', { p_key: key });
   if (error) throw new Error(toFriendlyError(error));
 }

@@ -45,6 +45,11 @@ export interface ApproveUserResponse {
   status: 'active';
 }
 
+export interface DeleteUserResponse {
+  uid: string;
+  email: string;
+}
+
 export interface AcceptInvitationResponse {
   uid: string;
   role: AppRole;
@@ -143,6 +148,14 @@ export const functionsApi = {
       uid: string(row.uid),
       role: row.role as AppRole,
       status: 'active',
+    };
+  },
+
+  async deleteUser(uid: string): Promise<DeleteUserResponse> {
+    const row = await call<Row>('delete_user_account', { p_uid: uid });
+    return {
+      uid: string(row.uid),
+      email: string(row.email),
     };
   },
 

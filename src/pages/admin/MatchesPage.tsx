@@ -1,9 +1,9 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Plus, Radio } from 'lucide-react';
+import { ArrowRight, Pencil, Plus, Radio, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/common';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/ui/Feedback';
-import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog, Modal } from '@/components/ui/Modal';
 import { PermissionGate } from '@/components/auth/RouteGuards';
 import { MatchStatusBadge } from '@/components/domain/RoleBadge';
 import { useAllTournaments, useFixtures, useMatches, useTeams } from '@/hooks/useDomainData';
@@ -12,7 +12,7 @@ import { toFriendlyError } from '@/lib/errors';
 import { formatDateTime } from '@/lib/format';
 import { PERIOD_LABELS, formatClock } from '@/lib/match-control';
 import { formatScore } from '@/lib/matches';
-import { createMatch, type MatchInput } from '@/services/database-service';
+import { createMatch, deleteMatch, updateMatch, type MatchInput } from '@/services/database-service';
 import { useToast } from '@/store/ToastProvider';
 import type { Match } from '@/types';
 
@@ -27,8 +27,11 @@ export function MatchesPage() {
 
   const [filterTournamentId, setFilterTournamentId] = useState('');
   const [formOpen, setFormOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<MatchInput>(emptyMatch);
+  const [deleteTarget, setDeleteTarget] = useState<Match | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const visibleMatches = useMemo(
     () => (filterTournamentId ? matches.filter((match) => match.tournamentId === filterTournamentId) : matches),
@@ -38,7 +41,22 @@ export function MatchesPage() {
   const tournamentTeams = teams.filter((team) => team.tournamentId === form.tournamentId);
 
   const openCreate = () => {
+    setEditingId(null);
     setForm({ ...emptyMatch, tournamentId: tournaments[0]?.id ?? '' });
+    setFormOpen(true);
+  };
+
+  const openEdit = (match: Match) => {
+    setEditingId(match.id);
+    setForm({
+      tournamentId: match.tournamentId,
+      fixtureId: match.fixtureId,
+      title: match.title,
+      teamA: match.teamA,
+      teamB: match.teamB,
+      teamAId: match.teamAId,
+      teamBId: match.teamBId,
+    });
     setFormOpen(true);
   };
 
@@ -50,8 +68,13 @@ export function MatchesPage() {
     }
     setSaving(true);
     try {
-      await createMatch(form);
-      notify('Match scheduled. Open its control desk when you are ready.', 'success');
+      if (editingId) {
+        await updateMatch({ id: editingId, ...form });
+        notify('Match updated.', 'success');
+      } else {
+        await createMatch(form);
+        notify('Match scheduled. Open its control desk when you are ready.', 'success');
+      }
       setFormOpen(false);
     } catch (saveError) {
       notify(toFriendlyError(saveError), 'error');
@@ -60,12 +83,26 @@ export function MatchesPage() {
     }
   };
 
+  const remove = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteMatch(deleteTarget.id);
+      notify('Match and its event history deleted.', 'success');
+      setDeleteTarget(null);
+    } catch (deleteError) {
+      notify(toFriendlyError(deleteError), 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="stack">
       <PageHeader
         eyebrow="Competition"
         title="Live matches"
-        description="Open a match to control the clock, record events and publish scores that stream to viewers in realtime."
+        description="Create, edit and delete matches, then open one to control the clock, record events and publish scores in realtime."
         actions={
           <>
             <select
@@ -115,11 +152,26 @@ export function MatchesPage() {
                     <td><MatchStatusBadge status={match.status} /></td>
                     <td className="muted" style={{ fontSize: '0.8rem' }}>{formatDateTime(match.updatedAt)}</td>
                     <td>
-                      <PermissionGate permission="matches.operate">
-                        <Link to={`/admin/matches/${match.id}/control`} className="btn btn-glass btn-sm">
-                          Control <ArrowRight size={13} />
-                        </Link>
-                      </PermissionGate>
+                      <div className="row" style={{ gap: 6 }}>
+                        <PermissionGate permission="matches.operate">
+                          <Link to={`/admin/matches/${match.id}/control`} className="btn btn-glass btn-sm">
+                            Control <ArrowRight size={13} />
+                          </Link>
+                        </PermissionGate>
+                        <PermissionGate permission="fixtures.manage">
+                          <button type="button" className="btn btn-glass btn-sm" onClick={() => openEdit(match)}>
+                            <Pencil size={14} /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm btn-icon"
+                            aria-label={`Delete ${match.title || 'match'}`}
+                            onClick={() => setDeleteTarget(match)}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </PermissionGate>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -140,13 +192,15 @@ export function MatchesPage() {
       <Modal
         open={formOpen}
         onClose={() => setFormOpen(false)}
-        title="New match"
-        description="Create a match now; open its control desk when you are ready to go live."
+        title={editingId ? 'Edit match' : 'New match'}
+        description={editingId
+          ? 'Scores and clock state stay locked to the live event ledger.'
+          : 'Create a match now; open its control desk when you are ready to go live.'}
         footer={
           <>
             <button type="button" className="btn btn-glass" onClick={() => setFormOpen(false)} disabled={saving}>Cancel</button>
             <button type="submit" form="match-form" className="btn btn-primary" disabled={saving}>
-              {saving && <span className="spinner" />} Create match
+              {saving && <span className="spinner" />} {editingId ? 'Save changes' : 'Create match'}
             </button>
           </>
         }
@@ -228,6 +282,17 @@ export function MatchesPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete this match?"
+        message={`“${deleteTarget?.title || 'Untitled match'}” and all of its recorded events, scores and statistics will be permanently removed. The linked fixture is kept.`}
+        confirmLabel="Delete match"
+        danger
+        busy={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void remove()}
+      />
     </div>
   );
 }
