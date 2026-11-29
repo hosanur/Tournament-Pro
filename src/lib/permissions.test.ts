@@ -29,13 +29,16 @@ describe('role permission matrix', () => {
     expect(hasPermission(user('tournament_admin', { 'tournaments.delete': false }), 'tournaments.delete')).toBe(false);
   });
 
-  it('denies all permissions to suspended accounts', () => {
+  it('denies all permissions to suspended and pending accounts', () => {
     expect(hasPermission(user('super_admin', {}, 'suspended'), 'admin.access')).toBe(false);
+    expect(hasPermission(user('super_admin', {}, 'pending'), 'admin.access')).toBe(false);
   });
 
-  it('routes staff to the console and viewers home', () => {
+  it('routes staff to the console, viewers home and pending accounts to the approval page', () => {
     expect(defaultLandingRoute(user('fixture_manager'))).toBe('/admin');
     expect(defaultLandingRoute(user('public_viewer'))).toBe('/');
+    expect(defaultLandingRoute(user('super_admin', {}, 'pending'))).toBe('/pending');
+    expect(defaultLandingRoute(user('public_viewer', {}, 'pending'))).toBe('/pending');
     expect(defaultLandingRoute(null)).toBe('/');
   });
 });

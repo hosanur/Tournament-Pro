@@ -30,13 +30,14 @@ Tournament Pro has no mock auth fallback. Follow these steps once per Supabase p
    4. [`0004_team_logos.sql`](../supabase/migrations/0004_team_logos.sql)
    5. [`0005_fixture_engine.sql`](../supabase/migrations/0005_fixture_engine.sql)
    6. [`0006_live_match_control.sql`](../supabase/migrations/0006_live_match_control.sql)
+   7. [`0007_staff_approval.sql`](../supabase/migrations/0007_staff_approval.sql)
 3. Click **Run** for each file. You should see `Success. No rows returned`.
 
    Alternatively, with the Supabase CLI: `supabase link --project-ref <ref>` then `supabase db push`.
 
 This creates the identity, tournament, fixture and match tables plus teams, players, announcements and website content. It also installs indexes, RLS policies, permission helpers, privileged RPCs, audit triggers and the realtime publication. Migration `0004` creates the public `team-logos` Storage bucket with manager-only writes. Migration `0005` adds fixture metadata/config, duplicate and overlap guards, and the audited `publish_fixture_plan` / `reschedule_fixture` RPCs.
 
-Migration `0006` adds the live match clock, event ledger and derived statistics. It installs the live RPCs (`operate_match_clock`, `record_match_event`, `edit_match_event`, `remove_match_event`, `recalculate_match`, and the version-checked `operate_match` that rejects manual score writes), revokes direct `matches` updates from clients, and publishes `match_events` and `match_statistics` to Realtime. It also sets `replica identity full` on both tables so scoped `DELETE` payloads contain the columns needed by RLS policies and client filters. All six migrations are safe to re-run.
+Migration `0006` adds the live match clock, event ledger and derived statistics. It installs the live RPCs (`operate_match_clock`, `record_match_event`, `edit_match_event`, `remove_match_event`, `recalculate_match`, and the version-checked `operate_match` that rejects manual score writes), revokes direct `matches` updates from clients, and publishes `match_events` and `match_statistics` to Realtime. It also sets `replica identity full` on both tables so scoped `DELETE` payloads contain the columns needed by RLS policies and client filters. All six migrations are safe to re-run. Migration `0007` adds staff approval: `hossenahmedjony@gmail.com` is bootstrapped as an active Super Admin, every other account starts as `pending`, and a database trigger rejects any other `pending → active` transition. It also installs the audited `approve_user_access` RPC used by **Admin → Users → Approve**. This migration is safe to re-run, but re-running it after real approvals will set every non-approver account back to `pending`.
 
 ## 3. Enable sign-in providers (staff only)
 
@@ -52,16 +53,17 @@ Under **Authentication → URL Configuration**, set:
 
 Anonymous visitors can browse published tournaments, fixtures, results, live scores, teams, player rosters, captains, announcements and public website content immediately. Sign-in is only needed for staff access and invitation acceptance.
 
-## 4. Bootstrap the first Super Admin
+## 4. Bootstrap the approver and approve staff
 
-Invitations can only be created by a super admin, so the first one is designated manually:
+Migration `0007` designates `hossenahmedjony@gmail.com` as the sole approver:
 
-1. In the dashboard open **Authentication → Users → Add user** and create the first staff account with the email that should become the first super admin.
-2. Sign in to the app once with that account. This creates `public.users/{uid}` with the safe `public_viewer` fallback role.
-3. In the dashboard open **Table Editor → users**, find that row and set `role` to `super_admin`. Leave `status` as `active` and `permission_overrides` as `{}`.
-4. Refresh the app. The account now sees the admin console and can invite the rest of the team from **Admin → Invitations**. A Super Admin bypasses permission overrides and can manage every module from the dashboard.
+1. In the dashboard open **Authentication → Users → Add user** and create that account (or let it sign in through the invite flow).
+2. Sign in once with that account. `ensure_user_profile()` creates its profile as `super_admin` / `active`; if the account already existed when the migration ran, the migration did the same promotion.
+3. Every other account is created as `pending`. After sign-in it sees the waiting page and cannot open the console even if its role says `super_admin`.
+4. The approver opens **Admin → Users** and clicks **Approve** on each pending row. The RPC writes an audit entry and the database guard blocks any other pending-to-active update.
+5. The approver can now invite staff from **Admin → Invitations**. Accepted invitations assign the requested role but still remain `pending` until step 4.
 
-   For the existing local project, the seeded sign-in is `admin@tournamentpro.app` / `TournamentPro!2026`. Change this password before exposing the site publicly.
+   For the existing project, the seeded sign-in is `admin@tournamentpro.app` / `TournamentPro!2026`. That account is pending after `0007` and must be approved by the designated approver. Change its password before exposing the site publicly.
 
 ## 5. Hosting (optional)
 
@@ -75,6 +77,8 @@ Build with `npm run build` and deploy the `dist` folder to any static host. For 
 - **`new row violates row-level security policy`** — the SQL migration was not applied, or your profile role/status was changed outside the supported flows.
 - **Lists do not update live** — confirm the realtime publication blocks in `0003_full_management.sql`, `0005_fixture_engine.sql` and `0006_live_match_control.sql` ran. They must include `users`, `tournaments`, `fixtures`, `matches`, `match_events`, `match_statistics`, `invitations`, `audit_logs`, `teams`, `players`, `announcements`, `site_content` and `fixture_configs`.
 - **Event deletes do not reach viewers** — confirm `0006_live_match_control.sql` ran. `match_events` and `match_statistics` need `replica identity full` so Realtime `DELETE` payloads keep the columns used by RLS and scoped filters.
+- **Signed in but stuck on the approval page** — expected for every account except `hossenahmedjony@gmail.com`. Ask that account to approve you from **Admin → Users**.
+- **Approve button is missing** — the browser only shows it to an active Super Admin signed in as `hossenahmedjony@gmail.com`; the RPC enforces the same rule server-side.
 - **Invite says email mismatch** — accept the invite while signed in with the exact invited email.
 - **Signup page says invite-only** — expected. Open a link from **Admin → Invitations** to create a staff account; viewers need no account.
 - **Invitation link is invalid or expired** — ask a super admin or tournament admin to revoke the old invite and send a fresh link.

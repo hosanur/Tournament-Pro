@@ -17,10 +17,10 @@ A complete, production-oriented tournament management system built on React + Ty
 | Fixture engine | Configurable League, Group Stage, Group Stage + Knockout and Knockout formats, seeded draws, manual assignment, round-robin, brackets, auto-qualification, preview/validation and safe publish/reschedule RPCs |
 | Announcements | Site-wide or tournament-specific notices, drafts, publishing and pinning |
 | Website content | Key/value content blocks editable through an audited RPC; hero, about, banner and footer text are all DB-backed |
-| Identity | Invite-only staff signup, Supabase Auth email/password, password reset, real sign-out, first-login profile creation; Google hidden until configured |
-| Roles | Super Admin, Tournament Admin, Fixture Manager, Match Operator, Public Viewer |
+| Identity | Invite-only staff signup, Supabase Auth email/password, password reset, real sign-out, first-login pending profile, approval-gated admin access; Google hidden until configured |
+| Roles | Super Admin, Tournament Admin, Fixture Manager, Match Operator, Public Viewer with Active, Pending and Suspended account states |
 | Permissions | Role matrix plus per-user grants/denies mirrored in client guards, Postgres RLS and RPCs; Super Admin is unconditional |
-| Security | RLS on every table, `SECURITY DEFINER` RPCs for privileged writes, audit logs, last-super-admin protection, invite email lock |
+| Security | RLS on every table, `SECURITY DEFINER` RPCs for privileged writes, audit logs, last-super-admin protection, invite email lock, single-email approval guard |
 | Realtime | Live subscriptions for users, invitations, tournaments, teams, players, fixtures, matches, match events/statistics, announcements, content and audit logs |
 | Testing | Permission-matrix, fixture-engine, match-operation and live-control unit tests with Vitest (25 tests), TypeScript typecheck and production build |
 
@@ -109,8 +109,10 @@ supabase/migrations/
 ├── 0004_team_logos.sql       # Public team-logo bucket with manager-only writes
 ├── 0005_fixture_engine.sql   # Fixture metadata/config, duplicate + overlap guards,
 │                             # audited publish/reschedule RPCs, realtime config
-└── 0006_live_match_control.sql # Match clock, event ledger, statistics, atomic RPCs,
-                              # version checks, duplicate guards and realtime publication
+├── 0006_live_match_control.sql # Match clock, event ledger, statistics, atomic RPCs,
+│                             # version checks, duplicate guards and realtime publication
+└── 0007_staff_approval.sql    # Pending staff accounts, designated approver RPC,
+                              # non-bypassable activation guard and pending counters
 ```
 
 ### Fixture builder workflow
@@ -134,12 +136,19 @@ Open **Competition → Live matches** and choose **Control** on a match. Only us
 4. Edit or delete any row in the event ledger. Both RPCs lock the match/event rows, verify expected versions, recalculate scores/statistics and write audit entries in the same transaction. A stale write shows **The match changed in another session. Refresh and try again.**
 5. The public **Live matches** board and tournament detail pages update without a reload through scoped Realtime subscriptions. Viewers need no account.
 
+### Staff approval workflow
+
+1. `hossenahmedjony@gmail.com` is bootstrapped as an active Super Admin by `0007_staff_approval.sql`. If that account signs in before the migration is applied, `ensure_user_profile()` promotes it on first login.
+2. Every other new sign-in or accepted invitation is created as `pending`. The user can sign in but sees only the waiting page; no permission is granted by the client or the server.
+3. The designated approver opens **Admin → Users** and clicks **Approve** on a pending row. This calls the audited `approve_user_access` RPC, which rechecks the approver's active Super Admin role and email.
+4. A database trigger rejects every other `pending → active` transition, including direct table writes and attempts by other Super Admins. The approver identity is never taken from the browser.
+
 ## Security model
 
-1. **Public access is anonymous.** RLS exposes only public tournaments and their related public records. Staff accounts are invite-only; a signed-in user's profile starts as `public_viewer` until an invitation is accepted.
+1. **Public access is anonymous.** RLS exposes only public tournaments and their related public records. Staff accounts are invite-only; a signed-in user's profile starts as `pending` and stays that way until `hossenahmedjony@gmail.com` approves it.
 2. **Client guards** (`RequireAuth`, `PermissionGate`) control navigation and UI only. They are deliberately not the security boundary.
 3. **Row-level security** independently verifies roles and overrides for every read/write, including private tournaments and staff-only collections.
-4. **RPCs** own every security-sensitive mutation: invitations, role changes, captain changes, content updates, audit writes and live match transitions. The invite acceptance RPC verifies the signed-in email matches the invite and locks the invite row.
+4. **RPCs** own every security-sensitive mutation: invitations, approvals, role changes, captain changes, content updates, audit writes and live match transitions. The invite acceptance RPC verifies the signed-in email matches the invite and locks the invite row; the approval RPC rechecks the designated approver on the server.
 5. **Least privilege and auditability:** tournament admins cannot manage roles; only super admins can manage people. The last super admin cannot be demoted. Managed record changes and all privileged operations write audit logs.
 6. **Publishable key only:** `.env` uses the Supabase URL and anon key. Never add a `service_role` key to the client.
 7. **Live control is transactional:** clock transitions and event changes go through `operate_match_clock`, `record_match_event`, `edit_match_event`, `remove_match_event` and `recalculate_match`. They use `select ... for update` and expected-version checks (stale writes fail with SQLSTATE `40001`), idempotency keys plus exact-signature uniqueness, and audit logs. `match_events` and `match_statistics` use `replica identity full` so signed-out viewers also receive correct Realtime `DELETE` payloads under RLS.

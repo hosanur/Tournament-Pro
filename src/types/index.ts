@@ -9,7 +9,7 @@ export type AppRole =
   | 'match_operator'
   | 'public_viewer';
 
-export type UserStatus = 'active' | 'suspended';
+export type UserStatus = 'active' | 'pending' | 'suspended';
 
 export type Permission =
   | 'admin.access'

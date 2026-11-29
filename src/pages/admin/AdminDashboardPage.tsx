@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   CalendarRange,
   CheckCircle2,
+  Clock3,
   FileText,
   History,
   LayoutDashboard,
@@ -93,6 +94,7 @@ export function AdminDashboardPage() {
           { label: 'Tournaments', value: stats?.tournaments, icon: Trophy },
           { label: 'Team members', value: stats?.staffUsers, icon: UsersRound },
           { label: 'Pending invites', value: stats?.pendingInvitations, icon: UserCog },
+          { label: 'Pending approvals', value: stats?.pendingUsers, icon: Clock3 },
           { label: 'Total users', value: stats?.totalUsers, icon: ShieldCheck },
         ].map((stat) => {
           const Icon = stat.icon;

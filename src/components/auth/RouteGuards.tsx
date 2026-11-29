@@ -22,6 +22,10 @@ export function RequireAuth({
     return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />;
   }
 
+  if (profile?.status === 'pending') {
+    return <Navigate to="/pending" state={{ reason: 'Your account is waiting for approval.' }} replace />;
+  }
+
   if (profile?.status !== 'active') {
     return <Navigate to="/forbidden" state={{ reason: 'Your account is not active.' }} replace />;
   }

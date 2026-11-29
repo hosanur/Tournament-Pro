@@ -202,7 +202,7 @@ export function SignupPage() {
                   {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                 </button>
               </div>
-              <span className="field-hint">Your staff role is applied when you accept the invitation.</span>
+              <span className="field-hint">Your role is applied when you accept the invitation, but admin access stays locked until hossenahmedjony@gmail.com approves it.</span>
             </div>
             <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>
               {busy ? <span className="spinner" /> : null} {busy ? 'Creating account…' : 'Create staff account'}

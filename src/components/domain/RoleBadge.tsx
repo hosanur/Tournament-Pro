@@ -15,7 +15,8 @@ export function RoleBadge({ role }: { role: AppRole }) {
 }
 
 export function UserStatusBadge({ status }: { status: UserStatus }) {
-  return <span className={`badge ${status === 'active' ? 'badge-success' : 'badge-danger'}`}>{status}</span>;
+  const tone = status === 'active' ? 'badge-success' : status === 'pending' ? 'badge-warning' : 'badge-danger';
+  return <span className={`badge ${tone}`}>{status}</span>;
 }
 
 export function InvitationStatusBadge({ status }: { status: InvitationStatus }) {

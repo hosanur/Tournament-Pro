@@ -12,13 +12,13 @@ import { functionsApi } from '@/services/functions-api';
 import { useUsers } from '@/hooks/useDomainData';
 import { useAuth } from '@/store/AuthProvider';
 import { useToast } from '@/store/ToastProvider';
-import type { AppRole, AppUser, Permission } from '@/types';
+import type { AppRole, AppUser, Permission, UserStatus } from '@/types';
 
 interface EditState {
   uid: string;
   displayName: string;
   role: AppRole;
-  status: 'active' | 'suspended';
+  status: UserStatus;
   permissionOverrides: Partial<Record<Permission, boolean>>;
 }
 
@@ -29,6 +29,12 @@ export function UsersPage() {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<EditState | null>(null);
   const [saving, setSaving] = useState(false);
+  const [approvingUid, setApprovingUid] = useState<string | null>(null);
+
+  const isApprover =
+    profile?.status === 'active' &&
+    profile.role === 'super_admin' &&
+    profile.email.toLowerCase() === 'hossenahmedjony@gmail.com';
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -78,12 +84,24 @@ export function UsersPage() {
     }
   };
 
+  const approve = async (user: AppUser) => {
+    setApprovingUid(user.uid);
+    try {
+      await functionsApi.approveUser(user.uid);
+      notify(`${user.displayName} is now active.`, 'success');
+    } catch (approveError) {
+      notify(toFriendlyError(approveError), 'error');
+    } finally {
+      setApprovingUid(null);
+    }
+  };
+
   return (
     <div className="stack">
       <PageHeader
         eyebrow="Administration"
         title="Users & roles"
-        description="Review accounts, assign roles and fine-grained permission overrides. Changes are enforced server-side."
+        description="Review accounts, approve pending staff, assign roles and fine-grained permission overrides. Changes are enforced server-side."
         actions={<PermissionGate permission="users.manage"><span className="badge badge-brand"><ShieldCheck size={13} /> Manage access enabled</span></PermissionGate>}
       />
 
@@ -133,7 +151,21 @@ export function UsersPage() {
                     <td className="muted" style={{ fontSize: '0.82rem' }}>{formatDate(user.createdAt)}</td>
                     <td>
                       <PermissionGate permission="users.manage">
-                        <button type="button" className="btn btn-glass btn-sm" onClick={() => openEditor(user)}>Edit access</button>
+                        <div className="row" style={{ gap: 6 }}>
+                          {user.status === 'pending' && isApprover && (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={() => approve(user)}
+                              disabled={approvingUid === user.uid}
+                              title="Approve this account for staff access"
+                            >
+                              {approvingUid === user.uid ? <span className="spinner" /> : <ShieldCheck size={14} />}
+                              Approve
+                            </button>
+                          )}
+                          <button type="button" className="btn btn-glass btn-sm" onClick={() => openEditor(user)}>Edit access</button>
+                        </div>
                       </PermissionGate>
                     </td>
                   </tr>
@@ -153,7 +185,12 @@ export function UsersPage() {
         footer={
           <>
             <button type="button" className="btn btn-glass" onClick={() => setEditing(null)} disabled={saving}>Cancel</button>
-            <button type="button" className="btn btn-primary" onClick={save} disabled={saving}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={save}
+              disabled={saving || (editing?.status === 'pending' && !isApprover)}
+            >
               {saving && <span className="spinner" />} Save changes
             </button>
           </>
@@ -174,11 +211,15 @@ export function UsersPage() {
                   id="edit-status"
                   className="select"
                   value={editing.status}
-                  onChange={(event) => setEditing({ ...editing, status: event.target.value as 'active' | 'suspended' })}
+                  onChange={(event) => setEditing({ ...editing, status: event.target.value as UserStatus })}
                 >
+                  <option value="pending" disabled>Pending · approval required</option>
                   <option value="active">Active</option>
                   <option value="suspended">Suspended</option>
                 </select>
+                <span className="field-hint">
+                  Pending accounts can only be activated by hossenahmedjony@gmail.com.
+                </span>
               </div>
             </div>
 

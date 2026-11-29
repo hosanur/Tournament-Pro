@@ -170,6 +170,7 @@ export function isSuperAdmin(user: Pick<AppUser, 'role'> | null | undefined): bo
   return hasRole(user, 'super_admin');
 }
 
-export function defaultLandingRoute(user: Pick<AppUser, 'role'> | null | undefined): string {
+export function defaultLandingRoute(user: Pick<AppUser, 'role' | 'status'> | null | undefined): string {
+  if (user?.status === 'pending') return '/pending';
   return isStaff(user) ? '/admin' : '/';
 }

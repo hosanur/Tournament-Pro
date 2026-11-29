@@ -49,8 +49,8 @@ export function InviteAcceptancePage() {
     try {
       await functionsApi.acceptInvitation(token);
       await refreshProfile();
-      notify('Invitation accepted. Your access is ready.', 'success');
-      navigate('/admin', { replace: true });
+      notify('Invitation accepted. Your role is awaiting approval.', 'success');
+      navigate('/pending', { replace: true });
     } catch (acceptError) {
       setError(toFriendlyError(acceptError));
     } finally {

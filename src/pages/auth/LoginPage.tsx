@@ -67,7 +67,7 @@ export function LoginPage() {
       title="Staff sign in"
       description={inviteToken
         ? 'Sign in with the invited email to accept your team invitation.'
-        : 'Sign in with the account your administrator invited you to use. Viewers can browse tournaments without an account.'}
+        : 'Sign in with your staff account. New accounts stay pending until hossenahmedjony@gmail.com approves them; viewers can browse tournaments without an account.'}
       footer={
         <>
           Just here to watch? <Link to="/tournaments" className="link-button">Browse as a viewer</Link>

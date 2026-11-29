@@ -15,6 +15,7 @@ const LoginPage = lazy(() => import('@/pages/auth/LoginPage').then((m) => ({ def
 const SignupPage = lazy(() => import('@/pages/auth/SignupPage').then((m) => ({ default: m.SignupPage })));
 const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
 const InviteAcceptancePage = lazy(() => import('@/pages/auth/InviteAcceptancePage').then((m) => ({ default: m.InviteAcceptancePage })));
+const PendingApprovalPage = lazy(() => import('@/pages/auth/PendingApprovalPage').then((m) => ({ default: m.PendingApprovalPage })));
 const AdminDashboardPage = lazy(() => import('@/pages/admin/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })));
 const UsersPage = lazy(() => import('@/pages/admin/UsersPage').then((m) => ({ default: m.UsersPage })));
 const InvitationsPage = lazy(() => import('@/pages/admin/InvitationsPage').then((m) => ({ default: m.InvitationsPage })));
@@ -65,6 +66,7 @@ export default function App() {
           <Route path="signup" element={<SignupPage />} />
           <Route path="forgot-password" element={<ForgotPasswordPage />} />
           <Route path="invite" element={<InviteAcceptancePage />} />
+          <Route path="pending" element={<PendingApprovalPage />} />
 
           {/* Admin console — client guards control navigation; Postgres RLS enforces on the server. */}
           <Route

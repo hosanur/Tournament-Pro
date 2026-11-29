@@ -1,6 +1,6 @@
 import { getSupabase } from '@/config/supabase';
 import { toFriendlyError } from '@/lib/errors';
-import type { AppRole, InvitationStatus, Permission, PermissionOverrides } from '@/types';
+import type { AppRole, InvitationStatus, Permission, PermissionOverrides, UserStatus } from '@/types';
 
 export interface CreateInvitationRequest {
   email: string;
@@ -28,7 +28,7 @@ export interface InvitationPreviewDTO {
 export interface UpdateUserRequest {
   uid: string;
   role?: AppRole;
-  status?: 'active' | 'suspended';
+  status?: UserStatus;
   permissionOverrides?: PermissionOverrides;
   tournamentIds?: string[];
 }
@@ -36,7 +36,13 @@ export interface UpdateUserRequest {
 export interface UpdateUserResponse {
   uid: string;
   role: AppRole;
-  status: 'active' | 'suspended';
+  status: UserStatus;
+}
+
+export interface ApproveUserResponse {
+  uid: string;
+  role: AppRole;
+  status: 'active';
 }
 
 export interface AcceptInvitationResponse {
@@ -54,6 +60,7 @@ export interface PlatformStats {
   totalUsers: number;
   staffUsers: number;
   pendingInvitations: number;
+  pendingUsers: number;
   tournaments: number;
 }
 
@@ -123,7 +130,19 @@ export const functionsApi = {
     return {
       uid: string(row.uid),
       role: row.role as AppRole,
-      status: row.status as UpdateUserResponse['status'],
+      status: row.status as UserStatus,
+    };
+  },
+
+  async approveUser(uid: string, role?: AppRole): Promise<ApproveUserResponse> {
+    const row = await call<Row>('approve_user_access', {
+      p_uid: uid,
+      p_role: role ?? null,
+    });
+    return {
+      uid: string(row.uid),
+      role: row.role as AppRole,
+      status: 'active',
     };
   },
 
@@ -138,6 +157,7 @@ export const functionsApi = {
       totalUsers: Number(row.total_users ?? 0),
       staffUsers: Number(row.staff_users ?? 0),
       pendingInvitations: Number(row.pending_invitations ?? 0),
+      pendingUsers: Number(row.pending_users ?? 0),
       tournaments: Number(row.tournaments ?? 0),
     };
   },
