@@ -1,0 +1,246 @@
+/** Supabase/Postgres returns ISO strings; the client normalises them to Date. */
+export type AppTimestamp = Date | string;
+
+/** The five roles supported in Phase 1. */
+export type AppRole =
+  | 'super_admin'
+  | 'tournament_admin'
+  | 'fixture_manager'
+  | 'match_operator'
+  | 'public_viewer';
+
+export type UserStatus = 'active' | 'suspended';
+
+export type Permission =
+  | 'admin.access'
+  | 'tournaments.view'
+  | 'tournaments.create'
+  | 'tournaments.update'
+  | 'tournaments.delete'
+  | 'teams.view'
+  | 'teams.manage'
+  | 'players.view'
+  | 'players.manage'
+  | 'announcements.view'
+  | 'announcements.manage'
+  | 'content.view'
+  | 'content.manage'
+  | 'fixtures.view'
+  | 'fixtures.manage'
+  | 'matches.view'
+  | 'matches.operate'
+  | 'users.view'
+  | 'users.manage'
+  | 'invitations.view'
+  | 'invitations.manage'
+  | 'settings.view'
+  | 'settings.manage'
+  | 'audit.view';
+
+export type PermissionOverrides = Partial<Record<Permission, boolean>>;
+
+export interface AppUser {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL: string | null;
+  role: AppRole;
+  status: UserStatus;
+  permissionOverrides: PermissionOverrides;
+  tournamentIds: string[];
+  createdAt: AppTimestamp;
+  updatedAt: AppTimestamp;
+  lastLoginAt?: AppTimestamp;
+  createdBy?: string;
+}
+
+export type InvitationStatus = 'pending' | 'accepted' | 'revoked' | 'expired';
+
+export interface Invitation {
+  id: string;
+  email: string;
+  role: Exclude<AppRole, 'public_viewer'>;
+  status: InvitationStatus;
+  token: string;
+  tournamentIds: string[];
+  invitedBy: string;
+  invitedByName: string;
+  createdAt: AppTimestamp;
+  expiresAt: AppTimestamp;
+  acceptedBy?: string;
+  acceptedAt?: AppTimestamp;
+  revokedBy?: string;
+  revokedAt?: AppTimestamp;
+}
+
+/** Safe subset returned by the public invitation-preview RPC. */
+export interface InvitationPreview {
+  email: string;
+  role: Exclude<AppRole, 'public_viewer'>;
+  invitedByName: string;
+  expiresAt: AppTimestamp;
+  status: InvitationStatus;
+}
+
+export type TournamentStatus = 'draft' | 'registration' | 'ongoing' | 'completed';
+export type Visibility = 'public' | 'private';
+
+export interface Tournament {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  location: string;
+  format: string;
+  startDate: AppTimestamp;
+  endDate: AppTimestamp;
+  status: TournamentStatus;
+  visibility: Visibility;
+  createdBy: string;
+  createdAt: AppTimestamp;
+  updatedAt: AppTimestamp;
+}
+
+export interface Fixture {
+  id: string;
+  tournamentId: string;
+  title: string;
+  stage: string;
+  scheduledAt: AppTimestamp;
+  venue: string;
+  status: 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
+  createdAt: AppTimestamp;
+  updatedAt: AppTimestamp;
+  teamAId?: string;
+  teamBId?: string;
+  groupLabel?: string;
+  roundNumber?: number;
+  bracketPosition?: number;
+  key?: string;
+  matchMinutes?: number;
+}
+
+export type MatchPeriod =
+  | 'pre'
+  | 'first_half'
+  | 'half_time'
+  | 'second_half'
+  | 'full_time'
+  | 'cancelled';
+
+export type MatchEventType =
+  | 'goal'
+  | 'own_goal'
+  | 'penalty_goal'
+  | 'yellow_card'
+  | 'red_card'
+  | 'substitution';
+
+export interface Match {
+  id: string;
+  tournamentId: string;
+  fixtureId?: string;
+  title: string;
+  status: 'scheduled' | 'live' | 'completed' | 'cancelled';
+  scoreA: number | null;
+  scoreB: number | null;
+  teamA: string;
+  teamB: string;
+  teamAId?: string;
+  teamBId?: string;
+  period: MatchPeriod;
+  clockSeconds: number;
+  clockRunning: boolean;
+  clockStartedAt?: AppTimestamp;
+  version: number;
+  startedAt?: AppTimestamp;
+  completedAt?: AppTimestamp;
+  updatedAt: AppTimestamp;
+  updatedBy?: string;
+}
+
+export interface MatchEvent {
+  id: string;
+  matchId: string;
+  tournamentId: string;
+  type: MatchEventType;
+  teamId: string;
+  playerId?: string;
+  relatedPlayerId?: string;
+  matchSecond: number;
+  note: string;
+  operatorId?: string;
+  createdAt: AppTimestamp;
+  updatedAt: AppTimestamp;
+  version: number;
+}
+
+export interface MatchStatistics {
+  matchId: string;
+  teamId: string;
+  tournamentId: string;
+  goalsFor: number;
+  goalsAgainst: number;
+  ownGoals: number;
+  penaltyGoals: number;
+  yellowCards: number;
+  redCards: number;
+  substitutions: number;
+  updatedAt: AppTimestamp;
+}
+
+export interface AuditLog {
+  id: string;
+  action: string;
+  actorUid: string;
+  actorEmail: string;
+  targetUid?: string;
+  metadata: Record<string, string | number | boolean | null>;
+  createdAt: AppTimestamp;
+}
+
+export interface Team {
+  id: string;
+  tournamentId: string;
+  name: string;
+  slug: string;
+  description: string;
+  logoUrl: string | null;
+  createdBy: string;
+  createdAt: AppTimestamp;
+  updatedAt: AppTimestamp;
+}
+
+export interface Player {
+  id: string;
+  tournamentId: string;
+  teamId: string;
+  displayName: string;
+  jerseyNumber: number | null;
+  position: string;
+  isCaptain: boolean;
+  photoUrl: string | null;
+  status: 'active' | 'inactive';
+  createdAt: AppTimestamp;
+  updatedAt: AppTimestamp;
+}
+
+export interface Announcement {
+  id: string;
+  tournamentId?: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  published: boolean;
+  publishedAt?: AppTimestamp;
+  createdAt: AppTimestamp;
+  updatedAt: AppTimestamp;
+}
+
+export interface SiteContent {
+  key: string;
+  label: string;
+  value: string;
+  isPublic: boolean;
+  updatedAt: AppTimestamp;
+}

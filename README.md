@@ -1,0 +1,157 @@
+# Tournament Pro
+
+A complete, production-oriented tournament management system built on React + TypeScript, Vite and Supabase. Super Admins control tournaments, teams, players, captains, fixtures, live matches, scores, announcements, admin accounts and website content from one console. Every write persists to Postgres and streams to the public website through Supabase Realtime.
+
+> **No mock auth, no Firebase.** Identity, authorization, data and realtime all come from Supabase. The browser only receives the publishable anon key; `service_role` is never used client-side.
+
+## What is included
+
+| Area | Delivered |
+| --- | --- |
+| Public site | Anonymous browsing of published tournaments, fixtures, live matches, results, teams, player rosters, captains, announcements and editable website content |
+| Admin console | One dashboard with control links and live counters for every management area |
+| Tournaments | Create/edit/delete events, status and public/private visibility |
+| Teams & players | Team CRUD with image upload to Supabase Storage, roster CRUD, jersey/position/status, one captain per team through an atomic audited RPC |
+| Fixtures & matches | Scheduling, tournament-linked teams, match creation and a dedicated live control desk for the full clock lifecycle |
+| Live match control | Start/pause/resume, half-time, second half, full-time and cancel; goals, own goals, penalties, cards and substitutions with player/team/time/operator audit records; atomic event edits/deletes with automatic score and statistics recalculation; idempotency keys, duplicate guards and optimistic version checks |
+| Fixture engine | Configurable League, Group Stage, Group Stage + Knockout and Knockout formats, seeded draws, manual assignment, round-robin, brackets, auto-qualification, preview/validation and safe publish/reschedule RPCs |
+| Announcements | Site-wide or tournament-specific notices, drafts, publishing and pinning |
+| Website content | Key/value content blocks editable through an audited RPC; hero, about, banner and footer text are all DB-backed |
+| Identity | Invite-only staff signup, Supabase Auth email/password, password reset, real sign-out, first-login profile creation; Google hidden until configured |
+| Roles | Super Admin, Tournament Admin, Fixture Manager, Match Operator, Public Viewer |
+| Permissions | Role matrix plus per-user grants/denies mirrored in client guards, Postgres RLS and RPCs; Super Admin is unconditional |
+| Security | RLS on every table, `SECURITY DEFINER` RPCs for privileged writes, audit logs, last-super-admin protection, invite email lock |
+| Realtime | Live subscriptions for users, invitations, tournaments, teams, players, fixtures, matches, match events/statistics, announcements, content and audit logs |
+| Testing | Permission-matrix, fixture-engine, match-operation and live-control unit tests with Vitest (25 tests), TypeScript typecheck and production build |
+
+## Quick start
+
+1. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+2. Follow [`docs/SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md) to create a Supabase project and apply all migrations.
+
+3. Copy `.env.example` to `.env` and set your Supabase URL and **anon public** key:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+4. Run the app:
+
+   ```bash
+   npm run dev
+   ```
+
+5. Verify the build and tests:
+
+   ```bash
+   npm run typecheck
+   npm test
+   npm run build
+   ```
+
+6. Deploy from GitHub to Vercel using [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+## Role permissions
+
+Super Admin always has every permission, even if a stale `false` override exists. Other roles follow the matrix below and can be refined with per-user overrides.
+
+| Permission | Super Admin | Tournament Admin | Fixture Manager | Match Operator | Public Viewer |
+| --- | :-: | :-: | :-: | :-: | :-: |
+| Admin console | ✓ | ✓ | ✓ | ✓ | — |
+| View tournaments | ✓ | ✓ | ✓ | ✓ | ✓ (public only) |
+| Create / edit / delete tournaments | ✓ | ✓ | — | — | — |
+| View / manage teams | ✓ | ✓ | view | view | view (public only) |
+| View / manage players and captains | ✓ | ✓ | view | view | view (public only) |
+| View / manage fixtures | ✓ | ✓ | ✓ | view | ✓ (public only) |
+| View matches | ✓ | ✓ | ✓ | ✓ | ✓ (public only) |
+| Operate matches | ✓ | ✓ | — | ✓ | — |
+| View / publish announcements | ✓ | ✓ | view | view | ✓ (published only) |
+| View / edit website content | ✓ | view | — | — | ✓ (public blocks) |
+| View users | ✓ | ✓ | — | — | — |
+| Manage users & roles | ✓ | — | — | — | — |
+| View / manage invitations | ✓ | view | — | — | — |
+| View audit log | ✓ | — | — | — | — |
+| View / change settings | ✓ | ✓ | ✓ | — | — |
+
+Visitors need no account. `public_viewer` is the fallback role for signed-in accounts that have not accepted a staff invitation. Public data is readable anonymously through RLS.
+
+## Architecture map
+
+```text
+src/
+├── config/supabase.ts        # SDK init (fails loudly if unconfigured)
+├── types/                    # Domain models & permission types
+├── lib/                      # Permission matrix, fixture engine, content helpers, formatting, errors
+├── services/                 # Supabase Auth/Postgres/RPC wrappers + row mappers
+├── store/                    # AuthProvider, ThemeProvider, ToastProvider
+├── hooks/                    # Live Postgres subscription hooks
+├── components/
+│   ├── auth/                 # Route guards, auth shell
+│   ├── layout/               # Public shell, admin shell, user menu
+│   ├── domain/               # Role/status badges, public live match details
+│   └── ui/                   # Glass primitives, modal, feedback, theme toggle
+├── pages/
+│   ├── public/               # Home, tournaments, detail, live, about
+│   └── admin/                # Dashboard, tournaments, teams, players, fixtures,
+│                             # fixture builder, matches, live match control,
+│                             # announcements, content, users, invites, audit, settings
+└── styles/                   # Tokens, base, glass, layout, animation, toast
+supabase/migrations/
+├── 0001_initial.sql          # Identity, RBAC, tournaments, fixtures, matches, RLS, RPCs
+├── 0002_live_matches.sql     # operate_match RPC and match timestamps
+├── 0003_full_management.sql  # Teams, players/captains, announcements, content,
+│                             # audit triggers, realtime and full-control permissions
+├── 0004_team_logos.sql       # Public team-logo bucket with manager-only writes
+├── 0005_fixture_engine.sql   # Fixture metadata/config, duplicate + overlap guards,
+│                             # audited publish/reschedule RPCs, realtime config
+└── 0006_live_match_control.sql # Match clock, event ledger, statistics, atomic RPCs,
+                              # version checks, duplicate guards and realtime publication
+```
+
+### Fixture builder workflow
+
+Open **Competition → Fixture builder**, choose a tournament and format, then:
+
+1. Set the first match time, match length, matches per day, venue and default group size.
+2. Use **Draw** for a reproducible seeded draw, or assign teams manually. 32+ teams and variable group sizes are supported.
+3. For **Group stage + Knockout**, finish group matches, use **Load top N per group** to calculate qualifiers from points/goal difference/goals scored, then generate the knockout preview. Future rounds appear as *Awaiting winner* and are only published once real teams exist.
+4. Click **Generate preview** to see every calculated fixture. Validation reports duplicate pairings, invalid times and team-time overlaps before anything is written.
+5. Click **Publish** to atomically create fixtures and ready-to-operate matches through the audited `publish_fixture_plan` RPC. Publishing again is rejected by the database's unique pair/plan constraints.
+6. In **Competition → Fixtures**, **Reschedule** sends changes through `reschedule_fixture`; overlapping times are rejected by a trigger.
+
+### Live match control workflow
+
+Open **Competition → Live matches** and choose **Control** on a match. Only users with `matches.operate` can open the desk or mutate a match; direct table updates are revoked.
+
+1. Start the match to begin the first half and the server-authoritative ticking clock. Use pause/resume, half-time, start second half and full-time as the game progresses. Full-time asks for confirmation and freezes further event entry.
+2. Record goals, own goals, penalty goals, yellow/red cards and substitutions with team, player (plus the related player for substitutions), minute and an optional note. Every write stores the signed-in operator, a client idempotency key and an audit entry.
+3. The RPC rejects event times ahead of the clock, exact duplicate signatures and stale expected versions. Scores and all team statistics are derived only from the event ledger; manual score writes are rejected.
+4. Edit or delete any row in the event ledger. Both RPCs lock the match/event rows, verify expected versions, recalculate scores/statistics and write audit entries in the same transaction. A stale write shows **The match changed in another session. Refresh and try again.**
+5. The public **Live matches** board and tournament detail pages update without a reload through scoped Realtime subscriptions. Viewers need no account.
+
+## Security model
+
+1. **Public access is anonymous.** RLS exposes only public tournaments and their related public records. Staff accounts are invite-only; a signed-in user's profile starts as `public_viewer` until an invitation is accepted.
+2. **Client guards** (`RequireAuth`, `PermissionGate`) control navigation and UI only. They are deliberately not the security boundary.
+3. **Row-level security** independently verifies roles and overrides for every read/write, including private tournaments and staff-only collections.
+4. **RPCs** own every security-sensitive mutation: invitations, role changes, captain changes, content updates, audit writes and live match transitions. The invite acceptance RPC verifies the signed-in email matches the invite and locks the invite row.
+5. **Least privilege and auditability:** tournament admins cannot manage roles; only super admins can manage people. The last super admin cannot be demoted. Managed record changes and all privileged operations write audit logs.
+6. **Publishable key only:** `.env` uses the Supabase URL and anon key. Never add a `service_role` key to the client.
+7. **Live control is transactional:** clock transitions and event changes go through `operate_match_clock`, `record_match_event`, `edit_match_event`, `remove_match_event` and `recalculate_match`. They use `select ... for update` and expected-version checks (stale writes fail with SQLSTATE `40001`), idempotency keys plus exact-signature uniqueness, and audit logs. `match_events` and `match_statistics` use `replica identity full` so signed-out viewers also receive correct Realtime `DELETE` payloads under RLS.
+
+## Extending the system
+
+When adding a permission, update all mirrors together:
+
+- `src/types/index.ts` (`Permission` union)
+- `src/lib/permissions.ts` (label, group, role matrix)
+- `public.has_permission()` in `supabase/migrations/0003_full_management.sql`
+- `public.sanitize_overrides()` in the same migration
+- `public.get_permission_catalog()` in the same migration
+
+New user-facing tables should be added to the realtime publication block in the migration that creates them (`0003_full_management.sql`, `0005_fixture_engine.sql`, `0006_live_match_control.sql`, etc.) and given a matching subscription wrapper in `src/services/database-service.ts`. If viewers need filtered `DELETE` events, also set `replica identity full` on the table, as done for `match_events` and `match_statistics`.

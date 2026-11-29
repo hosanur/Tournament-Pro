@@ -1,0 +1,99 @@
+import { Suspense, lazy, useEffect } from 'react';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { RequireAuth } from '@/components/auth/RouteGuards';
+import { AdminLayout } from '@/components/layout/AdminLayout';
+import { PublicLayout } from '@/components/layout/PublicLayout';
+import { LoadingScreen } from '@/components/ui/Feedback';
+
+// Pages are loaded on demand; the shells and guards stay in the initial bundle.
+const HomePage = lazy(() => import('@/pages/public/HomePage').then((m) => ({ default: m.HomePage })));
+const TournamentsPage = lazy(() => import('@/pages/public/TournamentsPage').then((m) => ({ default: m.TournamentsPage })));
+const TournamentDetailPage = lazy(() => import('@/pages/public/TournamentDetailPage').then((m) => ({ default: m.TournamentDetailPage })));
+const LiveMatchesPage = lazy(() => import('@/pages/public/LiveMatchesPage').then((m) => ({ default: m.LiveMatchesPage })));
+const AboutPage = lazy(() => import('@/pages/public/AboutPage').then((m) => ({ default: m.AboutPage })));
+const LoginPage = lazy(() => import('@/pages/auth/LoginPage').then((m) => ({ default: m.LoginPage })));
+const SignupPage = lazy(() => import('@/pages/auth/SignupPage').then((m) => ({ default: m.SignupPage })));
+const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
+const InviteAcceptancePage = lazy(() => import('@/pages/auth/InviteAcceptancePage').then((m) => ({ default: m.InviteAcceptancePage })));
+const AdminDashboardPage = lazy(() => import('@/pages/admin/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })));
+const UsersPage = lazy(() => import('@/pages/admin/UsersPage').then((m) => ({ default: m.UsersPage })));
+const InvitationsPage = lazy(() => import('@/pages/admin/InvitationsPage').then((m) => ({ default: m.InvitationsPage })));
+const TournamentsAdminPage = lazy(() => import('@/pages/admin/TournamentsAdminPage').then((m) => ({ default: m.TournamentsAdminPage })));
+const TeamsPage = lazy(() => import('@/pages/admin/TeamsPage').then((m) => ({ default: m.TeamsPage })));
+const PlayersPage = lazy(() => import('@/pages/admin/PlayersPage').then((m) => ({ default: m.PlayersPage })));
+const FixturesPage = lazy(() => import('@/pages/admin/FixturesPage').then((m) => ({ default: m.FixturesPage })));
+const FixtureBuilderPage = lazy(() => import('@/pages/admin/FixtureBuilderPage').then((m) => ({ default: m.FixtureBuilderPage })));
+const MatchesPage = lazy(() => import('@/pages/admin/MatchesPage').then((m) => ({ default: m.MatchesPage })));
+const MatchControlPage = lazy(() => import('@/pages/admin/MatchControlPage').then((m) => ({ default: m.MatchControlPage })));
+const AnnouncementsPage = lazy(() => import('@/pages/admin/AnnouncementsPage').then((m) => ({ default: m.AnnouncementsPage })));
+const ContentPage = lazy(() => import('@/pages/admin/ContentPage').then((m) => ({ default: m.ContentPage })));
+const AuditPage = lazy(() => import('@/pages/admin/AuditPage').then((m) => ({ default: m.AuditPage })));
+const SettingsPage = lazy(() => import('@/pages/admin/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const ProfilePage = lazy(() => import('@/pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+const MyAccessPage = lazy(() => import('@/pages/MyAccessPage').then((m) => ({ default: m.MyAccessPage })));
+const ForbiddenPage = lazy(() => import('@/pages/errors/ForbiddenPage').then((m) => ({ default: m.ForbiddenPage })));
+const NotFoundPage = lazy(() => import('@/pages/errors/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
+
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <ScrollToTop />
+      <Suspense fallback={<LoadingScreen />}>
+        <Routes>
+          {/* Public site */}
+          <Route element={<PublicLayout />}>
+            <Route index element={<HomePage />} />
+            <Route path="tournaments" element={<TournamentsPage />} />
+            <Route path="tournaments/:id" element={<TournamentDetailPage />} />
+            <Route path="live" element={<LiveMatchesPage />} />
+            <Route path="about" element={<AboutPage />} />
+            <Route path="profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
+            <Route path="my-access" element={<RequireAuth><MyAccessPage /></RequireAuth>} />
+            <Route path="forbidden" element={<ForbiddenPage />} />
+          </Route>
+
+          {/* Authentication */}
+          <Route path="login" element={<LoginPage />} />
+          <Route path="signup" element={<SignupPage />} />
+          <Route path="forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="invite" element={<InviteAcceptancePage />} />
+
+          {/* Admin console — client guards control navigation; Postgres RLS enforces on the server. */}
+          <Route
+            path="admin"
+            element={
+              <RequireAuth permission="admin.access">
+                <AdminLayout />
+              </RequireAuth>
+            }
+          >
+            <Route index element={<AdminDashboardPage />} />
+            <Route path="tournaments" element={<RequireAuth permission="tournaments.view"><TournamentsAdminPage /></RequireAuth>} />
+            <Route path="teams" element={<RequireAuth permission="teams.view"><TeamsPage /></RequireAuth>} />
+            <Route path="players" element={<RequireAuth permission="players.view"><PlayersPage /></RequireAuth>} />
+            <Route path="fixtures" element={<RequireAuth permission="fixtures.view"><FixturesPage /></RequireAuth>} />
+            <Route path="fixture-builder" element={<RequireAuth permission="fixtures.view"><FixtureBuilderPage /></RequireAuth>} />
+            <Route path="matches" element={<RequireAuth permission="matches.view"><MatchesPage /></RequireAuth>} />
+            <Route path="matches/:id/control" element={<RequireAuth permission="matches.operate"><MatchControlPage /></RequireAuth>} />
+            <Route path="announcements" element={<RequireAuth permission="announcements.view"><AnnouncementsPage /></RequireAuth>} />
+            <Route path="content" element={<RequireAuth permission="content.view"><ContentPage /></RequireAuth>} />
+            <Route path="users" element={<RequireAuth permission="users.view"><UsersPage /></RequireAuth>} />
+            <Route path="invitations" element={<RequireAuth permission="invitations.view"><InvitationsPage /></RequireAuth>} />
+            <Route path="audit" element={<RequireAuth permission="audit.view"><AuditPage /></RequireAuth>} />
+            <Route path="settings" element={<RequireAuth permission="settings.view"><SettingsPage /></RequireAuth>} />
+          </Route>
+
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </Suspense>
+    </BrowserRouter>
+  );
+}

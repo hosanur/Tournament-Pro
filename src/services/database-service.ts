@@ -1,0 +1,982 @@
+import type { RealtimeChannel } from '@supabase/supabase-js';
+import { getSupabase } from '@/config/supabase';
+import { toFriendlyError } from '@/lib/errors';
+import {
+  normalizeConfig,
+  plannedToFixtureInput,
+  type FixtureAssignments,
+  type FixtureConfig,
+  type PlannedFixture,
+} from '@/lib/fixture-engine';
+import { toSlug } from '@/lib/format';
+import type { ClockAction } from '@/lib/match-control';
+import type { MatchAction } from '@/lib/matches';
+import type {
+  Announcement,
+  AppUser,
+  AuditLog,
+  Fixture,
+  Invitation,
+  Match,
+  MatchEvent,
+  MatchEventType,
+  MatchStatistics,
+  Player,
+  SiteContent,
+  Team,
+  Tournament,
+  TournamentStatus,
+  Visibility,
+} from '@/types';
+import {
+  mapAnnouncement,
+  mapAuditLog,
+  mapFixture,
+  mapInvitation,
+  mapMatch,
+  mapMatchEvent,
+  mapMatchStatistics,
+  mapPlayer,
+  mapSiteContent,
+  mapTeam,
+  mapTournament,
+  mapUser,
+} from './mappers';
+
+type Row = Record<string, unknown>;
+export type Unsubscribe = () => void;
+
+interface ListOptions {
+  filters?: Record<string, string>;
+  order?: { column: string; ascending?: boolean };
+  limit?: number;
+}
+
+function subscribeRows<T>(
+  table: string,
+  mapper: (row: Row) => T,
+  options: ListOptions,
+  onData: (rows: T[]) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  const supabase = getSupabase();
+  const channelName = `${table}-${crypto.randomUUID()}`;
+  let disposed = false;
+  let channel: RealtimeChannel | undefined;
+  const realtimeFilter = Object.entries(options.filters ?? {})
+    .map(([column, value]) => `${column}=eq.${value}`)
+    .join(',');
+
+  const load = async () => {
+    let query = supabase.from(table).select('*');
+    for (const [column, value] of Object.entries(options.filters ?? {})) {
+      query = query.eq(column, value);
+    }
+    if (options.order) {
+      query = query.order(options.order.column, { ascending: options.order.ascending ?? true });
+    }
+    if (options.limit) query = query.limit(options.limit);
+
+    const { data, error } = await query;
+    if (disposed) return;
+    if (error) {
+      onError?.(new Error(toFriendlyError(error)));
+      return;
+    }
+    onData((data ?? []).map((row) => mapper(row as Row)));
+
+    if (!channel && !disposed) {
+      channel = supabase
+        .channel(channelName)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table,
+            ...(realtimeFilter ? { filter: realtimeFilter } : {}),
+          },
+          () => void load(),
+        )
+        .subscribe();
+    }
+  };
+
+  void load();
+  return () => {
+    disposed = true;
+    if (channel) void supabase.removeChannel(channel);
+  };
+}
+
+function subscribeRecord<T>(
+  table: string,
+  column: string,
+  id: string,
+  mapper: (row: Row) => T,
+  onData: (row: T | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  const supabase = getSupabase();
+  const channelName = `${table}-${id}-${crypto.randomUUID()}`;
+  let disposed = false;
+  let channel: RealtimeChannel | undefined;
+
+  const load = async () => {
+    const { data, error } = await supabase.from(table).select('*').eq(column, id).maybeSingle();
+    if (disposed) return;
+    if (error) {
+      onError?.(new Error(toFriendlyError(error)));
+      return;
+    }
+    onData(data ? mapper(data as Row) : null);
+
+    if (!channel && !disposed) {
+      channel = supabase
+        .channel(channelName)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table, filter: `${column}=eq.${id}` },
+          () => void load(),
+        )
+        .subscribe();
+    }
+  };
+
+  void load();
+  return () => {
+    disposed = true;
+    if (channel) void supabase.removeChannel(channel);
+  };
+}
+
+export function subscribeToUser(
+  uid: string,
+  onData: (user: AppUser | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return subscribeRecord('users', 'uid', uid, mapUser, onData, onError);
+}
+
+export const subscribeToUsers = (onData: (rows: AppUser[]) => void, onError?: (error: Error) => void) =>
+  subscribeRows('users', mapUser, { order: { column: 'created_at', ascending: false } }, onData, onError);
+
+export const subscribeToInvitations = (onData: (rows: Invitation[]) => void, onError?: (error: Error) => void) =>
+  subscribeRows(
+    'invitations',
+    mapInvitation,
+    { order: { column: 'created_at', ascending: false }, limit: 200 },
+    onData,
+    onError,
+  );
+
+export const subscribeToPublicTournaments = (
+  onData: (rows: Tournament[]) => void,
+  onError?: (error: Error) => void,
+) =>
+  subscribeRows(
+    'tournaments',
+    mapTournament,
+    { filters: { visibility: 'public' }, order: { column: 'created_at', ascending: false } },
+    onData,
+    onError,
+  );
+
+export const subscribeToAllTournaments = (onData: (rows: Tournament[]) => void, onError?: (error: Error) => void) =>
+  subscribeRows('tournaments', mapTournament, { order: { column: 'created_at', ascending: false } }, onData, onError);
+
+export function subscribeToTournament(
+  id: string,
+  onData: (tournament: Tournament | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return subscribeRecord('tournaments', 'id', id, mapTournament, onData, onError);
+}
+
+export const subscribeToFixtures = (onData: (rows: Fixture[]) => void, onError?: (error: Error) => void) =>
+  subscribeRows(
+    'fixtures',
+    mapFixture,
+    { order: { column: 'scheduled_at', ascending: true }, limit: 1200 },
+    onData,
+    onError,
+  );
+
+export const subscribeToMatches = (onData: (rows: Match[]) => void, onError?: (error: Error) => void) =>
+  subscribeRows(
+    'matches',
+    mapMatch,
+    { order: { column: 'updated_at', ascending: false }, limit: 1200 },
+    onData,
+    onError,
+  );
+
+export function subscribeToMatch(
+  id: string,
+  onData: (match: Match | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return subscribeRecord('matches', 'id', id, mapMatch, onData, onError);
+}
+
+export const subscribeToMatchEvents = (
+  matchId: string,
+  onData: (rows: MatchEvent[]) => void,
+  onError?: (error: Error) => void,
+) =>
+  subscribeRows(
+    'match_events',
+    mapMatchEvent,
+    { filters: { match_id: matchId }, order: { column: 'match_second', ascending: true }, limit: 500 },
+    onData,
+    onError,
+  );
+
+export const subscribeToMatchStatistics = (
+  matchId: string,
+  onData: (rows: MatchStatistics[]) => void,
+  onError?: (error: Error) => void,
+) =>
+  subscribeRows(
+    'match_statistics',
+    mapMatchStatistics,
+    { filters: { match_id: matchId }, order: { column: 'team_id', ascending: true }, limit: 10 },
+    onData,
+    onError,
+  );
+
+export const subscribeToTournamentFixtures = (
+  tournamentId: string,
+  onData: (rows: Fixture[]) => void,
+  onError?: (error: Error) => void,
+) =>
+  subscribeRows(
+    'fixtures',
+    mapFixture,
+    { filters: { tournament_id: tournamentId }, order: { column: 'scheduled_at', ascending: true }, limit: 1200 },
+    onData,
+    onError,
+  );
+
+export const subscribeToTournamentMatches = (
+  tournamentId: string,
+  onData: (rows: Match[]) => void,
+  onError?: (error: Error) => void,
+) =>
+  subscribeRows(
+    'matches',
+    mapMatch,
+    { filters: { tournament_id: tournamentId }, order: { column: 'updated_at', ascending: false }, limit: 1200 },
+    onData,
+    onError,
+  );
+
+export const subscribeToAuditLogs = (onData: (rows: AuditLog[]) => void, onError?: (error: Error) => void) =>
+  subscribeRows(
+    'audit_logs',
+    mapAuditLog,
+    { order: { column: 'created_at', ascending: false }, limit: 100 },
+    onData,
+    onError,
+  );
+
+export const subscribeToTeams = (onData: (rows: Team[]) => void, onError?: (error: Error) => void) =>
+  subscribeRows(
+    'teams',
+    mapTeam,
+    { order: { column: 'name', ascending: true }, limit: 200 },
+    onData,
+    onError,
+  );
+
+export const subscribeToTournamentTeams = (
+  tournamentId: string,
+  onData: (rows: Team[]) => void,
+  onError?: (error: Error) => void,
+) =>
+  subscribeRows(
+    'teams',
+    mapTeam,
+    { filters: { tournament_id: tournamentId }, order: { column: 'name', ascending: true }, limit: 500 },
+    onData,
+    onError,
+  );
+
+export const subscribeToPlayers = (onData: (rows: Player[]) => void, onError?: (error: Error) => void) =>
+  subscribeRows(
+    'players',
+    mapPlayer,
+    { order: { column: 'display_name', ascending: true }, limit: 300 },
+    onData,
+    onError,
+  );
+
+export const subscribeToTournamentPlayers = (
+  tournamentId: string,
+  onData: (rows: Player[]) => void,
+  onError?: (error: Error) => void,
+) =>
+  subscribeRows(
+    'players',
+    mapPlayer,
+    { filters: { tournament_id: tournamentId }, order: { column: 'display_name', ascending: true }, limit: 200 },
+    onData,
+    onError,
+  );
+
+export const subscribeToAnnouncements = (
+  onData: (rows: Announcement[]) => void,
+  onError?: (error: Error) => void,
+) =>
+  subscribeRows(
+    'announcements',
+    mapAnnouncement,
+    { order: { column: 'created_at', ascending: false }, limit: 100 },
+    onData,
+    onError,
+  );
+
+export const subscribeToSiteContent = (
+  onData: (rows: SiteContent[]) => void,
+  onError?: (error: Error) => void,
+) =>
+  subscribeRows(
+    'site_content',
+    mapSiteContent,
+    { order: { column: 'key', ascending: true } },
+    onData,
+    onError,
+  );
+
+export interface TournamentInput {
+  name: string;
+  description: string;
+  location: string;
+  format: string;
+  startDate: string;
+  endDate: string;
+  status: TournamentStatus;
+  visibility: Visibility;
+}
+
+export async function createTournament(input: TournamentInput, actorUid: string): Promise<string> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('tournaments')
+    .insert({
+      name: input.name.trim(),
+      slug: `${toSlug(input.name)}-${Date.now().toString(36)}`,
+      description: input.description.trim(),
+      location: input.location.trim(),
+      format: input.format.trim(),
+      start_date: new Date(input.startDate).toISOString(),
+      end_date: new Date(input.endDate).toISOString(),
+      status: input.status,
+      visibility: input.visibility,
+      created_by: actorUid,
+    })
+    .select('id')
+    .single();
+  if (error) throw new Error(toFriendlyError(error));
+  return String(data.id);
+}
+
+export async function updateTournament(id: string, patch: Partial<TournamentInput>): Promise<void> {
+  const supabase = getSupabase();
+  const row: Row = { updated_at: new Date().toISOString() };
+  if (patch.name !== undefined) row.name = patch.name.trim();
+  if (patch.description !== undefined) row.description = patch.description.trim();
+  if (patch.location !== undefined) row.location = patch.location.trim();
+  if (patch.format !== undefined) row.format = patch.format.trim();
+  if (patch.startDate !== undefined) row.start_date = new Date(patch.startDate).toISOString();
+  if (patch.endDate !== undefined) row.end_date = new Date(patch.endDate).toISOString();
+  if (patch.status !== undefined) row.status = patch.status;
+  if (patch.visibility !== undefined) row.visibility = patch.visibility;
+
+  const { error } = await supabase.from('tournaments').update(row).eq('id', id);
+  if (error) throw new Error(toFriendlyError(error));
+}
+
+export interface FixtureInput {
+  tournamentId: string;
+  title: string;
+  stage: string;
+  scheduledAt: string;
+  venue: string;
+}
+
+export interface MatchInput {
+  tournamentId: string;
+  fixtureId?: string;
+  title: string;
+  teamA: string;
+  teamB: string;
+  teamAId?: string;
+  teamBId?: string;
+}
+
+export interface OperateMatchResult {
+  id: string;
+  status: Match['status'];
+  scoreA: number | null;
+  scoreB: number | null;
+}
+
+export async function createFixture(input: FixtureInput): Promise<string> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('fixtures')
+    .insert({
+      tournament_id: input.tournamentId,
+      title: input.title.trim(),
+      stage: input.stage.trim(),
+      scheduled_at: new Date(input.scheduledAt).toISOString(),
+      venue: input.venue.trim(),
+    })
+    .select('id')
+    .single();
+  if (error) throw new Error(toFriendlyError(error));
+  return String(data.id);
+}
+
+export async function createMatch(input: MatchInput): Promise<string> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('matches')
+    .insert({
+      tournament_id: input.tournamentId,
+      ...(input.fixtureId ? { fixture_id: input.fixtureId } : {}),
+      title: input.title.trim(),
+      team_a: input.teamA.trim(),
+      team_b: input.teamB.trim(),
+      ...(input.teamAId ? { team_a_id: input.teamAId } : {}),
+      ...(input.teamBId ? { team_b_id: input.teamBId } : {}),
+      status: 'scheduled',
+    })
+    .select('id')
+    .single();
+  if (error) throw new Error(toFriendlyError(error));
+  return String(data.id);
+}
+
+export interface FixtureConfigRecord {
+  tournamentId: string;
+  config: FixtureConfig;
+  assignments: FixtureAssignments;
+  updatedAt: string;
+}
+
+export interface PublishFixturePlanInput {
+  tournamentId: string;
+  planKey: string;
+  config: FixtureConfig;
+  assignments: FixtureAssignments;
+  fixtures: PlannedFixture[];
+}
+
+export interface PublishFixturePlanResult {
+  fixtures: number;
+  matches: number;
+  planKey: string;
+}
+
+export async function getFixtureConfig(tournamentId: string): Promise<FixtureConfigRecord | null> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('fixture_configs')
+    .select('*')
+    .eq('tournament_id', tournamentId)
+    .maybeSingle();
+  if (error) throw new Error(toFriendlyError(error));
+  if (!data) return null;
+  const row = data as Row;
+  const storedStart = row.start_time ? new Date(String(row.start_time)) : null;
+  const localStart = storedStart && !Number.isNaN(storedStart.getTime())
+    ? new Date(storedStart.getTime() - storedStart.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+    : '';
+  return {
+    tournamentId,
+    config: normalizeConfig({
+      format: String(row.format ?? 'league') as FixtureConfig['format'],
+      groupSize: Number(row.group_size ?? 4),
+      legs: Number(row.legs ?? 1) === 2 ? 2 : 1,
+      qualifiersPerGroup: Number(row.qualifiers_per_group ?? 2),
+      matchMinutes: Number(row.match_minutes ?? 90),
+      slotsPerDay: Number(row.slots_per_day ?? 4),
+      startTime: localStart,
+      venue: String(row.venue ?? ''),
+      drawSeed: String(row.draw_seed ?? ''),
+    }),
+    assignments: (row.assignments ?? {}) as FixtureAssignments,
+    updatedAt: String(row.updated_at ?? ''),
+  };
+}
+
+/** Publishes a validated preview atomically through the audited Supabase RPC. */
+export async function publishFixturePlan(input: PublishFixturePlanInput): Promise<PublishFixturePlanResult> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('publish_fixture_plan', {
+    p_tournament_id: input.tournamentId,
+    p_plan_key: input.planKey,
+    p_config: {
+      ...input.config,
+      startTime: input.config.startTime ? new Date(input.config.startTime).toISOString() : input.config.startTime,
+      assignments: input.assignments,
+    },
+    p_fixtures: input.fixtures.map(plannedToFixtureInput),
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  const row = data as Row;
+  return {
+    fixtures: Number(row.fixtures ?? 0),
+    matches: Number(row.matches ?? 0),
+    planKey: String(row.planKey ?? input.planKey),
+  };
+}
+
+export interface RescheduleFixtureResult {
+  id: string;
+  scheduledAt: string;
+  venue: string;
+}
+
+/** Atomic reschedule; the database trigger rejects any team-time overlap. */
+export async function rescheduleFixture(
+  id: string,
+  scheduledAt: string,
+  venue: string,
+): Promise<RescheduleFixtureResult> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('reschedule_fixture', {
+    p_fixture_id: id,
+    p_scheduled_at: new Date(scheduledAt).toISOString(),
+    p_venue: venue.trim(),
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  const row = data as Row;
+  return {
+    id: String(row.id ?? id),
+    scheduledAt: String(row.scheduledAt ?? scheduledAt),
+    venue: String(row.venue ?? venue),
+  };
+}
+
+export async function deleteTournament(id: string): Promise<void> {
+  const supabase = getSupabase();
+  const { error } = await supabase.from('tournaments').delete().eq('id', id);
+  if (error) throw new Error(toFriendlyError(error));
+}
+
+/** Atomic, audited status change enforced by the operate_match RPC. */
+export async function operateMatch(
+  id: string,
+  action: MatchAction,
+  scores?: { scoreA: number; scoreB: number },
+): Promise<OperateMatchResult> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('operate_match', {
+    p_match_id: id,
+    p_action: action,
+    p_score_a: scores?.scoreA ?? null,
+    p_score_b: scores?.scoreB ?? null,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  const row = data as Row;
+  return {
+    id: String(row.id),
+    status: row.status as Match['status'],
+    scoreA: typeof row.scoreA === 'number' ? row.scoreA : null,
+    scoreB: typeof row.scoreB === 'number' ? row.scoreB : null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Live match control
+// ---------------------------------------------------------------------------
+
+export interface MatchClockResult {
+  id: string;
+  status: Match['status'];
+  period: Match['period'];
+  clockSeconds: number;
+  clockRunning: boolean;
+  clockStartedAt?: Date;
+  scoreA: number | null;
+  scoreB: number | null;
+  version: number;
+  updatedBy?: string;
+  updatedAt: Date;
+}
+
+export interface MatchEventResult {
+  event: MatchEvent;
+  match: MatchClockResult;
+  replayed: boolean;
+}
+
+export interface MatchEventRemovalResult {
+  eventId: string;
+  match: MatchClockResult;
+}
+
+function mapClockResult(row: Row): MatchClockResult {
+  const clockStartedAt = row.clockStartedAt ?? row.clock_started_at;
+  return {
+    id: String(row.id ?? ''),
+    status: row.status as Match['status'],
+    period: String(row.period ?? 'pre') as Match['period'],
+    clockSeconds: Number(row.clockSeconds ?? row.clock_seconds ?? 0),
+    clockRunning: Boolean(row.clockRunning ?? row.clock_running),
+    ...(clockStartedAt ? { clockStartedAt: new Date(String(clockStartedAt)) } : {}),
+    scoreA: nullableNumber(row.scoreA ?? row.score_a),
+    scoreB: nullableNumber(row.scoreB ?? row.score_b),
+    version: Number(row.version ?? 1),
+    ...(row.updatedBy ?? row.updated_by ? { updatedBy: String(row.updatedBy ?? row.updated_by) } : {}),
+    updatedAt: new Date(String(row.updatedAt ?? row.updated_at ?? now())),
+  };
+}
+
+function mapEventPayload(row: Row): MatchEvent {
+  return {
+    id: String(row.id),
+    matchId: String(row.matchId ?? row.match_id),
+    tournamentId: String(row.tournamentId ?? row.tournament_id),
+    type: String(row.eventType ?? row.event_type) as MatchEventType,
+    teamId: String(row.teamId ?? row.team_id),
+    ...(row.playerId ?? row.player_id ? { playerId: String(row.playerId ?? row.player_id) } : {}),
+    ...(row.relatedPlayerId ?? row.related_player_id
+      ? { relatedPlayerId: String(row.relatedPlayerId ?? row.related_player_id) }
+      : {}),
+    matchSecond: Number(row.matchSecond ?? row.match_second ?? 0),
+    note: String(row.note ?? ''),
+    ...(row.operatorId ?? row.operator_id ? { operatorId: String(row.operatorId ?? row.operator_id) } : {}),
+    version: Number(row.version ?? 1),
+    createdAt: new Date(String(row.createdAt ?? row.created_at ?? now())),
+    updatedAt: new Date(String(row.updatedAt ?? row.updated_at ?? now())),
+  };
+}
+
+/** Clock lifecycle; expectedVersion is compared with the locked database row. */
+export async function operateMatchClock(
+  id: string,
+  action: ClockAction,
+  expectedVersion: number,
+): Promise<MatchClockResult> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('operate_match_clock', {
+    p_match_id: id,
+    p_action: action,
+    p_expected_version: expectedVersion,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  return mapClockResult(data as Row);
+}
+
+export interface RecordMatchEventInput {
+  matchId: string;
+  type: MatchEventType;
+  teamId: string;
+  playerId: string;
+  relatedPlayerId?: string;
+  matchSecond: number;
+  note?: string;
+  /** Stable client-generated key so a retry never records the event twice. */
+  idempotencyKey: string;
+  expectedVersion: number;
+}
+
+export async function recordMatchEvent(input: RecordMatchEventInput): Promise<MatchEventResult> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('record_match_event', {
+    p_match_id: input.matchId,
+    p_event_type: input.type,
+    p_team_id: input.teamId,
+    p_player_id: input.playerId,
+    p_related_player_id: input.relatedPlayerId ?? null,
+    p_match_second: input.matchSecond,
+    p_note: input.note ?? '',
+    p_idempotency_key: input.idempotencyKey,
+    p_expected_version: input.expectedVersion,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  const row = data as Row;
+  return {
+    event: mapEventPayload(row.event as Row),
+    match: mapClockResult(row.match as Row),
+    replayed: row.replayed === true,
+  };
+}
+
+export interface EditMatchEventInput {
+  eventId: string;
+  type: MatchEventType;
+  teamId: string;
+  playerId: string;
+  relatedPlayerId?: string;
+  matchSecond: number;
+  note?: string;
+  expectedEventVersion: number;
+  expectedMatchVersion: number;
+}
+
+export async function editMatchEvent(input: EditMatchEventInput): Promise<MatchEventResult> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('edit_match_event', {
+    p_event_id: input.eventId,
+    p_event_type: input.type,
+    p_team_id: input.teamId,
+    p_player_id: input.playerId,
+    p_related_player_id: input.relatedPlayerId ?? null,
+    p_match_second: input.matchSecond,
+    p_note: input.note ?? '',
+    p_expected_event_version: input.expectedEventVersion,
+    p_expected_match_version: input.expectedMatchVersion,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  const row = data as Row;
+  return {
+    event: mapEventPayload(row.event as Row),
+    match: mapClockResult(row.match as Row),
+    replayed: false,
+  };
+}
+
+export interface RemoveMatchEventInput {
+  eventId: string;
+  expectedEventVersion: number;
+  expectedMatchVersion: number;
+  reason?: string;
+}
+
+export async function removeMatchEvent(input: RemoveMatchEventInput): Promise<MatchEventRemovalResult> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('remove_match_event', {
+    p_event_id: input.eventId,
+    p_expected_event_version: input.expectedEventVersion,
+    p_expected_match_version: input.expectedMatchVersion,
+    p_reason: input.reason ?? null,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  const row = data as Row;
+  return {
+    eventId: String(row.eventId ?? input.eventId),
+    match: mapClockResult(row.match as Row),
+  };
+}
+
+/** Manual recovery; normally unnecessary because every RPC recalculates. */
+export async function recalculateMatch(id: string, expectedVersion?: number): Promise<MatchClockResult> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('recalculate_match', {
+    p_match_id: id,
+    p_expected_version: expectedVersion ?? null,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  return mapClockResult(data as Row);
+}
+
+function nullableNumber(value: unknown): number | null {
+  return typeof value === 'number' ? value : (value === null || value === undefined ? null : Number(value));
+}
+
+export interface TeamInput {
+  tournamentId: string;
+  name: string;
+  description: string;
+  logoUrl: string;
+}
+
+export const TEAM_LOGO_BUCKET = 'team-logos';
+export const TEAM_LOGO_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+export const MAX_TEAM_LOGO_BYTES = 5 * 1024 * 1024;
+
+/** Uploads a team logo to Supabase Storage and returns its public URL. */
+export async function uploadTeamLogo(file: File): Promise<string> {
+  if (!TEAM_LOGO_TYPES.has(file.type)) {
+    throw new Error('Choose a PNG, JPG, WEBP or GIF image.');
+  }
+  if (file.size > MAX_TEAM_LOGO_BYTES) {
+    throw new Error('The logo must be 5 MB or smaller.');
+  }
+
+  const supabase = getSupabase();
+  const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
+  const path = `teams/${crypto.randomUUID()}.${extension}`;
+  const { error } = await supabase.storage
+    .from(TEAM_LOGO_BUCKET)
+    .upload(path, file, { contentType: file.type, cacheControl: '3600', upsert: false });
+  if (error) throw new Error(toFriendlyError(error));
+
+  const { data } = supabase.storage.from(TEAM_LOGO_BUCKET).getPublicUrl(path);
+  return data.publicUrl;
+}
+
+/** Removes a logo previously uploaded through uploadTeamLogo. */
+export async function removeTeamLogo(logoUrl: string | null | undefined): Promise<void> {
+  if (!logoUrl) return;
+  const marker = `/storage/v1/object/public/${TEAM_LOGO_BUCKET}/`;
+  const index = logoUrl.indexOf(marker);
+  if (index === -1) return;
+
+  const path = decodeURIComponent(logoUrl.slice(index + marker.length));
+  if (!path.startsWith('teams/')) return;
+
+  const { error } = await getSupabase().storage.from(TEAM_LOGO_BUCKET).remove([path]);
+  if (error) throw new Error(toFriendlyError(error));
+}
+
+export interface PlayerInput {
+  tournamentId: string;
+  teamId: string;
+  displayName: string;
+  jerseyNumber: number | null;
+  position: string;
+  photoUrl: string;
+  status: Player['status'];
+}
+
+export interface AnnouncementInput {
+  tournamentId?: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  published: boolean;
+}
+
+function now(): string {
+  return new Date().toISOString();
+}
+
+export async function createTeam(input: TeamInput, actorUid: string): Promise<string> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('teams')
+    .insert({
+      tournament_id: input.tournamentId,
+      name: input.name.trim(),
+      slug: toSlug(input.name),
+      description: input.description.trim(),
+      logo_url: input.logoUrl.trim() || null,
+      created_by: actorUid,
+    })
+    .select('id')
+    .single();
+  if (error) throw new Error(toFriendlyError(error));
+  return String(data.id);
+}
+
+export async function updateTeam(id: string, patch: Partial<TeamInput>): Promise<void> {
+  const supabase = getSupabase();
+  const row: Row = { updated_at: now() };
+  if (patch.name !== undefined) {
+    row.name = patch.name.trim();
+    row.slug = toSlug(patch.name);
+  }
+  if (patch.description !== undefined) row.description = patch.description.trim();
+  if (patch.logoUrl !== undefined) row.logo_url = patch.logoUrl.trim() || null;
+  const { error } = await supabase.from('teams').update(row).eq('id', id);
+  if (error) throw new Error(toFriendlyError(error));
+}
+
+export async function deleteTeam(id: string): Promise<void> {
+  const supabase = getSupabase();
+  const { error } = await supabase.from('teams').delete().eq('id', id);
+  if (error) throw new Error(toFriendlyError(error));
+}
+
+export async function createPlayer(input: PlayerInput, actorUid: string): Promise<string> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('players')
+    .insert({
+      tournament_id: input.tournamentId,
+      team_id: input.teamId,
+      display_name: input.displayName.trim(),
+      jersey_number: input.jerseyNumber,
+      position: input.position.trim(),
+      photo_url: input.photoUrl.trim() || null,
+      status: input.status,
+      created_by: actorUid,
+    })
+    .select('id')
+    .single();
+  if (error) throw new Error(toFriendlyError(error));
+  return String(data.id);
+}
+
+export async function updatePlayer(id: string, patch: Partial<PlayerInput>): Promise<void> {
+  const supabase = getSupabase();
+  const row: Row = { updated_at: now() };
+  if (patch.teamId !== undefined) row.team_id = patch.teamId;
+  if (patch.displayName !== undefined) row.display_name = patch.displayName.trim();
+  if (patch.jerseyNumber !== undefined) row.jersey_number = patch.jerseyNumber;
+  if (patch.position !== undefined) row.position = patch.position.trim();
+  if (patch.photoUrl !== undefined) row.photo_url = patch.photoUrl.trim() || null;
+  if (patch.status !== undefined) row.status = patch.status;
+  const { error } = await supabase.from('players').update(row).eq('id', id);
+  if (error) throw new Error(toFriendlyError(error));
+}
+
+export async function deletePlayer(id: string): Promise<void> {
+  const supabase = getSupabase();
+  const { error } = await supabase.from('players').delete().eq('id', id);
+  if (error) throw new Error(toFriendlyError(error));
+}
+
+/** Atomic captain change: the RPC clears any previous captain on the same team. */
+export async function setTeamCaptain(playerId: string): Promise<void> {
+  const supabase = getSupabase();
+  const { error } = await supabase.rpc('set_team_captain', { p_player_id: playerId });
+  if (error) throw new Error(toFriendlyError(error));
+}
+
+export async function createAnnouncement(input: AnnouncementInput, actorUid: string): Promise<string> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('announcements')
+    .insert({
+      ...(input.tournamentId ? { tournament_id: input.tournamentId } : {}),
+      title: input.title.trim(),
+      body: input.body.trim(),
+      pinned: input.pinned,
+      published: input.published,
+      published_at: input.published ? now() : null,
+      created_by: actorUid,
+    })
+    .select('id')
+    .single();
+  if (error) throw new Error(toFriendlyError(error));
+  return String(data.id);
+}
+
+export async function updateAnnouncement(id: string, patch: Partial<AnnouncementInput>): Promise<void> {
+  const supabase = getSupabase();
+  const row: Row = { updated_at: now() };
+  if (patch.tournamentId !== undefined) row.tournament_id = patch.tournamentId || null;
+  if (patch.title !== undefined) row.title = patch.title.trim();
+  if (patch.body !== undefined) row.body = patch.body.trim();
+  if (patch.pinned !== undefined) row.pinned = patch.pinned;
+  if (patch.published !== undefined) {
+    row.published = patch.published;
+    if (patch.published) row.published_at = now();
+  }
+  const { error } = await supabase.from('announcements').update(row).eq('id', id);
+  if (error) throw new Error(toFriendlyError(error));
+}
+
+export async function deleteAnnouncement(id: string): Promise<void> {
+  const supabase = getSupabase();
+  const { error } = await supabase.from('announcements').delete().eq('id', id);
+  if (error) throw new Error(toFriendlyError(error));
+}
+
+/** Audited, server-side website content update. */
+export async function updateSiteContent(key: string, value: string, label?: string): Promise<void> {
+  const supabase = getSupabase();
+  const { error } = await supabase.rpc('update_site_content', {
+    p_key: key,
+    p_value: value,
+    p_label: label ?? null,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+}
