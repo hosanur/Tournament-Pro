@@ -4,16 +4,16 @@ import { EmptyState, LoadingBlock } from '@/components/ui/Feedback';
 import { MatchStatusBadge, TournamentStatusBadge } from '@/components/domain/RoleBadge';
 import {
   useAnnouncements,
+  useFixtures,
   useMatches,
   usePublicTournaments,
   useSiteContent,
 } from '@/hooks/useDomainData';
 import { contentValue, sortAnnouncements } from '@/lib/content';
-import { formatDate, formatDateTime } from '@/lib/format';
+import { formatDate, formatDateTime, toDate } from '@/lib/format';
 import { formatScore } from '@/lib/matches';
 import { isStaff } from '@/lib/permissions';
 import { useAuth } from '@/store/AuthProvider';
-import type { Match } from '@/types';
 
 const features = [
   {
@@ -33,21 +33,32 @@ const features = [
   },
 ];
 
-const statusRank: Record<Match['status'], number> = { live: 0, scheduled: 1, completed: 2, cancelled: 3 };
-
 export function HomePage() {
   const { data: tournaments, loading } = usePublicTournaments();
   const { data: matches } = useMatches();
+  const { data: fixtures } = useFixtures();
   const { data: announcements } = useAnnouncements();
   const { data: content } = useSiteContent();
   const { profile } = useAuth();
   const staffMember = isStaff(profile);
 
   const publicTournamentIds = new Set(tournaments.map((tournament) => tournament.id));
-  const spotlight = matches
-    .filter((match) => publicTournamentIds.has(match.tournamentId) && match.status !== 'cancelled')
-    .sort((a, b) => statusRank[a.status] - statusRank[b.status])
-    .slice(0, 3);
+  const fixtureById = new Map(fixtures.map((fixture) => [fixture.id, fixture]));
+  const publicMatches = matches.filter(
+    (match) => publicTournamentIds.has(match.tournamentId) && match.status !== 'cancelled',
+  );
+  const liveMatches = publicMatches.filter((match) => match.status === 'live');
+  const nextMatch = publicMatches
+    .filter((match) => match.status === 'scheduled')
+    .sort((a, b) => {
+      const aFixture = a.fixtureId ? fixtureById.get(a.fixtureId) : undefined;
+      const bFixture = b.fixtureId ? fixtureById.get(b.fixtureId) : undefined;
+      const aTime = toDate(aFixture?.scheduledAt ?? a.updatedAt)?.getTime() ?? 0;
+      const bTime = toDate(bFixture?.scheduledAt ?? b.updatedAt)?.getTime() ?? 0;
+      return aTime - bTime;
+    })[0];
+  const hasLiveMatch = liveMatches.length > 0;
+  const featuredMatches = hasLiveMatch ? liveMatches.slice(0, 3) : nextMatch ? [nextMatch] : [];
   const visibleAnnouncements = sortAnnouncements(
     announcements.filter(
       (announcement) =>
@@ -97,35 +108,52 @@ export function HomePage() {
           }} />
           <div className="row-between" style={{ position: 'relative' }}>
             <div>
-              <span className="eyebrow">Control room</span>
+              <span className="eyebrow">{hasLiveMatch ? 'Live now' : 'Match center'}</span>
               <h3 style={{ margin: '8px 0 0', fontSize: '1.5rem' }}>
-                {tournaments[0]?.name ?? 'Tournament Pro'}
+                {hasLiveMatch ? 'Teams on the pitch' : nextMatch ? 'Next match' : 'No match scheduled'}
               </h3>
             </div>
-            <span className={`badge ${spotlight.some((match) => match.status === 'live') ? 'badge-success' : 'badge-warning'}`}>
-              <Radio size={12} /> {spotlight.some((match) => match.status === 'live') ? 'Live now' : 'Standing by'}
+            <span className={`badge ${hasLiveMatch ? 'badge-success' : 'badge-warning'}`}>
+              <Radio size={12} /> {hasLiveMatch ? `${liveMatches.length} live` : nextMatch ? 'Upcoming' : 'Stand by'}
             </span>
           </div>
           <div className="divider" />
           <div className="stack" style={{ gap: 12, position: 'relative' }}>
-            {spotlight.length === 0 ? (
+            {featuredMatches.length === 0 ? (
               <p style={{ margin: 0, fontSize: '0.86rem' }}>
-                Published matches will appear here as soon as the organizing team creates them.
+                No live match right now. The next scheduled match will appear here automatically.
               </p>
-            ) : spotlight.map((match) => (
-              <div key={match.id} className="glass-subtle row-between" style={{ padding: '14px 16px', borderRadius: 16 }}>
-                <span style={{ fontSize: '0.88rem', fontWeight: 600 }}>
-                  {match.title || 'Match'} · {match.teamA || 'Team A'} vs {match.teamB || 'Team B'}
-                </span>
-                <span className="row" style={{ gap: 10 }}>
-                  <strong style={{ fontVariantNumeric: 'tabular-nums' }}>{formatScore(match)}</strong>
-                  <MatchStatusBadge status={match.status} />
-                </span>
-              </div>
-            ))}
+            ) : featuredMatches.map((match) => {
+              const fixture = match.fixtureId ? fixtureById.get(match.fixtureId) : undefined;
+              return (
+                <div key={match.id} className="glass-subtle row-between" style={{ padding: '14px 16px', borderRadius: 16, gap: 12 }}>
+                  <div className="stack" style={{ gap: 3 }}>
+                    <span style={{ fontSize: '0.88rem', fontWeight: 600 }}>
+                      {match.teamA || 'Team A'} vs {match.teamB || 'Team B'}
+                    </span>
+                    <span className="faint" style={{ fontSize: '0.72rem' }}>
+                      {match.title || 'Match'}
+                      {fixture ? ` · ${formatDateTime(fixture.scheduledAt)}` : hasLiveMatch ? '' : ' · Kick-off to be announced'}
+                      {fixture?.venue ? ` · ${fixture.venue}` : ''}
+                    </span>
+                  </div>
+                  <span className="row" style={{ gap: 10, flex: 'none' }}>
+                    {hasLiveMatch && <strong style={{ fontVariantNumeric: 'tabular-nums' }}>{formatScore(match)}</strong>}
+                    <MatchStatusBadge status={match.status} />
+                  </span>
+                </div>
+              );
+            })}
           </div>
+          <p className="faint" style={{ margin: '14px 0 0', fontSize: '0.76rem', position: 'relative' }}>
+            {hasLiveMatch
+              ? 'Scores update in realtime.'
+              : nextMatch
+                ? 'No live match right now — showing the next upcoming match.'
+                : 'Live and upcoming matches will appear here as soon as the organizing team publishes them.'}
+          </p>
           <Link to="/live" className="link-button row" style={{ fontSize: '0.78rem', marginTop: 18, position: 'relative', width: 'fit-content' }}>
-            Open the live scoreboard <ArrowRight size={14} />
+            {hasLiveMatch ? 'Open the live scoreboard' : 'See the full schedule'} <ArrowRight size={14} />
           </Link>
         </div>
       </section>
