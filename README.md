@@ -12,9 +12,9 @@ A complete, production-oriented tournament management system built on React + Ty
 | Admin console | One dashboard with control links and live counters for every management area |
 | Tournaments | Create/edit/delete events, status and public/private visibility |
 | Teams & players | Team CRUD with image upload to Supabase Storage, roster CRUD, jersey/position/status, one captain per team through an atomic audited RPC |
-| Fixtures & matches | Scheduling, tournament-linked teams, match creation and a dedicated live control desk for the full clock lifecycle |
+| Fixtures & matches | Full fixture CRUD (create/edit/delete), tournament-linked teams, match creation and a dedicated live control desk for the full clock lifecycle |
 | Live match control | Start/pause/resume, half-time, second half, full-time and cancel; goals, own goals, penalties, cards and substitutions with player/team/time/operator audit records; atomic event edits/deletes with automatic score and statistics recalculation; idempotency keys, duplicate guards and optimistic version checks |
-| Fixture engine | Configurable League, Group Stage, Group Stage + Knockout and Knockout formats, seeded draws, manual assignment, round-robin, brackets, auto-qualification, preview/validation and safe publish/reschedule RPCs |
+| Fixture engine | Configurable League, Group Stage, Group Stage + Knockout and Knockout formats, seeded draws, manual assignment, round-robin, brackets, auto-qualification, preview/validation and audited publish/edit/delete RPCs |
 | Announcements | Site-wide or tournament-specific notices, drafts, publishing and pinning |
 | Website content | Key/value content blocks editable through an audited RPC; hero, about, banner and footer text are all DB-backed |
 | Identity | Invite-only staff signup, Supabase Auth email/password, password reset, real sign-out, first-login pending profile, approval-gated admin access; Google hidden until configured |
@@ -111,8 +111,9 @@ supabase/migrations/
 │                             # audited publish/reschedule RPCs, realtime config
 ├── 0006_live_match_control.sql # Match clock, event ledger, statistics, atomic RPCs,
 │                             # version checks, duplicate guards and realtime publication
-└── 0007_staff_approval.sql    # Pending staff accounts, designated approver RPC,
-                              # non-bypassable activation guard and pending counters
+├── 0007_staff_approval.sql    # Pending staff accounts, designated approver RPC,
+│                             # non-bypassable activation guard and pending counters
+└── 0008_fixture_management.sql # Audited fixture edit/delete RPCs with schedule guards
 ```
 
 ### Fixture builder workflow

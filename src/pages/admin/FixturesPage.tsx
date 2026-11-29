@@ -1,15 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarRange, Clock3, MapPin, Pencil, Plus, Shuffle } from 'lucide-react';
+import { CalendarRange, Clock3, MapPin, Pencil, Plus, Shuffle, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/common';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/ui/Feedback';
-import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog, Modal } from '@/components/ui/Modal';
 import { PermissionGate } from '@/components/auth/RouteGuards';
 import { FixtureStatusBadge } from '@/components/domain/RoleBadge';
 import { useAllTournaments, useFixtures, useTeams } from '@/hooks/useDomainData';
 import { toFriendlyError } from '@/lib/errors';
 import { formatDateTime } from '@/lib/format';
-import { createFixture, rescheduleFixture } from '@/services/database-service';
+import { createFixture, deleteFixture, updateFixture } from '@/services/database-service';
 import { useToast } from '@/store/ToastProvider';
 import type { Fixture } from '@/types';
 
@@ -42,6 +42,8 @@ export function FixturesPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<Fixture | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Fixture | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [form, setForm] = useState<FixtureForm>({
     tournamentId: '',
     title: '',
@@ -73,7 +75,7 @@ export function FixturesPage() {
     }
   };
 
-  const openReschedule = (fixture: Fixture) => {
+  const openEditor = (fixture: Fixture) => {
     setEditing(fixture);
     setForm({
       tournamentId: fixture.tournamentId,
@@ -84,13 +86,19 @@ export function FixturesPage() {
     });
   };
 
-  const saveReschedule = async (event: FormEvent) => {
+  const saveEdit = async (event: FormEvent) => {
     event.preventDefault();
     if (!editing) return;
     setSaving(true);
     try {
-      await rescheduleFixture(editing.id, form.scheduledAt, form.venue);
-      notify('Fixture rescheduled and validated.', 'success');
+      await updateFixture({
+        id: editing.id,
+        title: form.title,
+        stage: form.stage,
+        scheduledAt: form.scheduledAt,
+        venue: form.venue,
+      });
+      notify('Fixture updated and validated.', 'success');
       setEditing(null);
     } catch (saveError) {
       notify(toFriendlyError(saveError), 'error');
@@ -99,12 +107,26 @@ export function FixturesPage() {
     }
   };
 
+  const remove = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteFixture(deleteTarget.id);
+      notify('Fixture deleted.', 'success');
+      setDeleteTarget(null);
+    } catch (deleteError) {
+      notify(toFriendlyError(deleteError), 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="stack">
       <PageHeader
         eyebrow="Competition"
         title="Fixtures"
-        description="Schedule matches, reschedule safely and publish them to the tournament page in realtime."
+        description="Create, edit and delete fixtures with server-side conflict checks; publish them to the tournament page in realtime."
         actions={
           <div className="row" style={{ gap: 8 }}>
             <Link to="/admin/fixture-builder" className="btn btn-glass"><Shuffle size={16} /> Fixture builder</Link>
@@ -161,9 +183,19 @@ export function FixturesPage() {
                     <td><FixtureStatusBadge status={fixture.status} /></td>
                     <td>
                       <PermissionGate permission="fixtures.manage">
-                        <button type="button" className="btn btn-glass btn-sm" onClick={() => openReschedule(fixture)}>
-                          <Pencil size={14} /> Reschedule
-                        </button>
+                        <div className="row" style={{ gap: 6 }}>
+                          <button type="button" className="btn btn-glass btn-sm" onClick={() => openEditor(fixture)}>
+                            <Pencil size={14} /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm btn-icon"
+                            aria-label={`Delete ${fixture.title}`}
+                            onClick={() => setDeleteTarget(fixture)}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
                       </PermissionGate>
                     </td>
                   </tr>
@@ -220,28 +252,30 @@ export function FixturesPage() {
       <Modal
         open={Boolean(editing)}
         onClose={() => setEditing(null)}
-        title="Reschedule fixture"
+        title="Edit fixture"
         description="The database rejects any time that overlaps another fixture for the same team."
         footer={
           <>
             <button type="button" className="btn btn-glass" onClick={() => setEditing(null)} disabled={saving}>Cancel</button>
-            <button type="submit" form="reschedule-form" className="btn btn-primary" disabled={saving}>
+            <button type="submit" form="edit-fixture-form" className="btn btn-primary" disabled={saving}>
               {saving && <span className="spinner" />} Validate & save
             </button>
           </>
         }
       >
-        <form id="reschedule-form" className="stack" onSubmit={saveReschedule}>
-          <div className="glass glass-subtle" style={{ padding: 12, borderRadius: 14, fontSize: '0.84rem' }}>
-            <strong>{editing?.title}</strong>
-            <span className="muted" style={{ display: 'block' }}>
-              {editing?.groupLabel ? `Group ${editing.groupLabel} · ` : ''}{editing?.stage || 'Fixture'}
-            </span>
+        <form id="edit-fixture-form" className="stack" onSubmit={saveEdit}>
+          <div className="field">
+            <label htmlFor="e-title">Fixture title</label>
+            <input id="e-title" className="input" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} required />
           </div>
           <div className="field">
-            <label htmlFor="r-time">New date and time</label>
+            <label htmlFor="e-stage">Stage</label>
+            <input id="e-stage" className="input" value={form.stage} onChange={(event) => setForm({ ...form, stage: event.target.value })} />
+          </div>
+          <div className="field">
+            <label htmlFor="e-time">Date and time</label>
             <input
-              id="r-time"
+              id="e-time"
               className="input"
               type="datetime-local"
               value={form.scheduledAt}
@@ -250,11 +284,22 @@ export function FixturesPage() {
             />
           </div>
           <div className="field">
-            <label htmlFor="r-venue">Venue</label>
-            <input id="r-venue" className="input" value={form.venue} onChange={(event) => setForm({ ...form, venue: event.target.value })} />
+            <label htmlFor="e-venue">Venue</label>
+            <input id="e-venue" className="input" value={form.venue} onChange={(event) => setForm({ ...form, venue: event.target.value })} />
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete this fixture?"
+        message={`“${deleteTarget?.title ?? ''}” will be removed. Linked matches keep their history and scores; only the fixture link is cleared.`}
+        confirmLabel="Delete fixture"
+        danger
+        busy={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void remove()}
+      />
     </div>
   );
 }

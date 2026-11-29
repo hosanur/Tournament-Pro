@@ -439,6 +439,12 @@ export async function createFixture(input: FixtureInput): Promise<string> {
   return String(data.id);
 }
 
+export async function deleteFixture(id: string): Promise<void> {
+  const supabase = getSupabase();
+  const { error } = await supabase.rpc('delete_fixture', { p_fixture_id: id });
+  if (error) throw new Error(toFriendlyError(error));
+}
+
 export async function createMatch(input: MatchInput): Promise<string> {
   const supabase = getSupabase();
   const { data, error } = await supabase
@@ -559,6 +565,27 @@ export async function rescheduleFixture(
     scheduledAt: String(row.scheduledAt ?? scheduledAt),
     venue: String(row.venue ?? venue),
   };
+}
+
+export interface UpdateFixtureInput {
+  id: string;
+  title: string;
+  stage: string;
+  scheduledAt: string;
+  venue: string;
+}
+
+/** Atomic full edit; the database trigger still validates team-time overlaps. */
+export async function updateFixture(input: UpdateFixtureInput): Promise<void> {
+  const supabase = getSupabase();
+  const { error } = await supabase.rpc('update_fixture', {
+    p_fixture_id: input.id,
+    p_title: input.title.trim(),
+    p_stage: input.stage.trim(),
+    p_scheduled_at: new Date(input.scheduledAt).toISOString(),
+    p_venue: input.venue.trim(),
+  });
+  if (error) throw new Error(toFriendlyError(error));
 }
 
 export async function deleteTournament(id: string): Promise<void> {
