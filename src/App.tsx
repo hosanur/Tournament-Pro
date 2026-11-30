@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { RequireAuth } from '@/components/auth/RouteGuards';
 import { LiveEventNotifications } from '@/components/domain/LiveEventNotifications';
+import { SiteNoticeNotifications } from '@/components/domain/SiteNoticeNotifications';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import { LoadingScreen } from '@/components/ui/Feedback';
@@ -60,6 +61,7 @@ export default function App() {
     <BrowserRouter>
       <ScrollToTop />
       <LiveEventNotifications />
+      <SiteNoticeNotifications />
       <Suspense fallback={<LoadingScreen />}>
         <Routes>
           {/* Public site */}
