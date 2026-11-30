@@ -923,6 +923,45 @@ export async function removeTeamLogo(logoUrl: string | null | undefined): Promis
   if (error) throw new Error(toFriendlyError(error));
 }
 
+export const PLAYER_PHOTO_BUCKET = 'player-photos';
+export const PLAYER_PHOTO_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif']);
+export const MAX_PLAYER_PHOTO_BYTES = 5 * 1024 * 1024;
+
+/** Uploads a player photo to Supabase Storage and returns its public URL. */
+export async function uploadPlayerPhoto(file: File): Promise<string> {
+  if (!PLAYER_PHOTO_TYPES.has(file.type)) {
+    throw new Error('Choose a PNG, JPG, WEBP, GIF or AVIF image.');
+  }
+  if (file.size > MAX_PLAYER_PHOTO_BYTES) {
+    throw new Error('The photo must be 5 MB or smaller.');
+  }
+
+  const supabase = getSupabase();
+  const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
+  const path = `players/${crypto.randomUUID()}.${extension}`;
+  const { error } = await supabase.storage
+    .from(PLAYER_PHOTO_BUCKET)
+    .upload(path, file, { contentType: file.type, cacheControl: '3600', upsert: false });
+  if (error) throw new Error(toFriendlyError(error));
+
+  const { data } = supabase.storage.from(PLAYER_PHOTO_BUCKET).getPublicUrl(path);
+  return data.publicUrl;
+}
+
+/** Removes a photo previously uploaded through uploadPlayerPhoto. */
+export async function removePlayerPhoto(photoUrl: string | null | undefined): Promise<void> {
+  if (!photoUrl) return;
+  const marker = `/storage/v1/object/public/${PLAYER_PHOTO_BUCKET}/`;
+  const index = photoUrl.indexOf(marker);
+  if (index === -1) return;
+
+  const path = decodeURIComponent(photoUrl.slice(index + marker.length));
+  if (!path.startsWith('players/')) return;
+
+  const { error } = await getSupabase().storage.from(PLAYER_PHOTO_BUCKET).remove([path]);
+  if (error) throw new Error(toFriendlyError(error));
+}
+
 export interface PlayerInput {
   tournamentId: string;
   teamId: string;

@@ -4,6 +4,7 @@ import { GlassCard, SectionTitle } from '@/components/ui/common';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/ui/Feedback';
 import { FixtureStatusBadge, MatchStatusBadge, TournamentStatusBadge } from '@/components/domain/RoleBadge';
 import { MatchLiveDetails } from '@/components/domain/MatchLiveDetails';
+import { PlayerPhoto } from '@/components/domain/PlayerPhoto';
 import { TeamLogo } from '@/components/domain/TeamLogo';
 import {
   useAnnouncements,
@@ -114,6 +115,7 @@ export function TournamentDetailPage() {
                   {roster.map((player) => (
                     <div key={player.id} className="glass-subtle row-between" style={{ padding: '10px 12px', borderRadius: 14 }}>
                       <span className="row" style={{ gap: 8 }}>
+                        <PlayerPhoto player={player} size={28} />
                         <strong style={{ fontSize: '0.84rem' }}>{player.displayName}</strong>
                         {player.isCaptain && <span className="badge badge-warning"><Crown size={11} /> Captain</span>}
                       </span>

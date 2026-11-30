@@ -11,7 +11,7 @@ A complete, production-oriented tournament management system built on React + Ty
 | Public site | Anonymous browsing of published tournaments, fixtures, live matches, results, teams, player rosters, captains, announcements and editable website content |
 | Admin console | One dashboard with control links and live counters for every management area |
 | Tournaments | Create/edit/delete events, status and public/private visibility |
-| Teams & players | Team CRUD with image upload to Supabase Storage or one of 10 built-in crests for teams without a logo, initials fallback, roster CRUD, jersey/position/status, one captain per team through an atomic audited RPC |
+| Teams & players | Team CRUD with image upload to Supabase Storage or one of 10 built-in crests for teams without a logo, initials fallback, roster CRUD, jersey/position/status, player photo upload to Supabase Storage, Facebook profile-ID photo links, initials fallback for any broken image link, one captain per team through an atomic audited RPC |
 | Fixtures & matches | Full fixture and match CRUD (create/edit/delete), tournament-linked teams, and a dedicated live control desk for the full clock lifecycle |
 | Live match control | Start/pause/resume, half-time, second half, full-time and cancel; goals, own goals, penalties, cards and substitutions with player/team/time/operator audit records; atomic event edits/deletes with automatic score and statistics recalculation; idempotency keys, duplicate guards and optimistic version checks |
 | Live alerts | Realtime top-right notifications for every goal, card and substitution, showing the team crest and name, player, minute and current score; auto-dismiss, operator self-skip and a public live-scoreboard link |
@@ -117,6 +117,7 @@ supabase/migrations/
 │                             # non-bypassable activation guard and pending counters
 ├── 0008_fixture_management.sql # Audited fixture edit/delete RPCs with schedule guards
 └── 0009_admin_full_control.sql # Audited match/content/account delete RPCs and match edits
+└── 0010_player_photos.sql     # Public player-photo bucket with manager-only writes
 ```
 
 ### Fixture builder workflow

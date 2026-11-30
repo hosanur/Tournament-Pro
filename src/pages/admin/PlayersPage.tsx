@@ -1,12 +1,22 @@
-import { useState, type FormEvent } from 'react';
-import { Crown, Plus, Trash2, UserCheck } from 'lucide-react';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Crown, ImagePlus, Plus, Trash2, UserCheck } from 'lucide-react';
 import { PageHeader } from '@/components/ui/common';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/ui/Feedback';
 import { ConfirmDialog, Modal } from '@/components/ui/Modal';
 import { PermissionGate } from '@/components/auth/RouteGuards';
+import { PlayerPhoto } from '@/components/domain/PlayerPhoto';
 import { useAllTournaments, usePlayers, useTeams } from '@/hooks/useDomainData';
 import { toFriendlyError } from '@/lib/errors';
-import { createPlayer, deletePlayer, setTeamCaptain, updatePlayer, type PlayerInput } from '@/services/database-service';
+import { resolvePlayerPhotoUrl } from '@/lib/player-photo';
+import {
+  createPlayer,
+  deletePlayer,
+  removePlayerPhoto,
+  setTeamCaptain,
+  updatePlayer,
+  uploadPlayerPhoto,
+  type PlayerInput,
+} from '@/services/database-service';
 import { useAuth } from '@/store/AuthProvider';
 import { useToast } from '@/store/ToastProvider';
 import type { Player } from '@/types';
@@ -35,6 +45,20 @@ export function PlayersPage() {
   const [captainBusy, setCaptainBusy] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Player | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [selectedPhoto, setSelectedPhoto] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [originalPhotoUrl, setOriginalPhotoUrl] = useState('');
+
+  const photoSource = useMemo(() => resolvePlayerPhotoUrl(input.photoUrl), [input.photoUrl]);
+  useEffect(() => {
+    if (!selectedPhoto) {
+      setPhotoPreview(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(selectedPhoto);
+    setPhotoPreview(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [selectedPhoto]);
 
   const formTeams = teams.filter((team) => team.tournamentId === input.tournamentId);
   const teamName = (id: string) => teams.find((team) => team.id === id)?.name ?? '—';
@@ -45,6 +69,8 @@ export function PlayersPage() {
     const firstTeam = teams.find((team) => team.tournamentId === tournamentId);
     setEditingId(null);
     setInput({ ...emptyInput, tournamentId, teamId: firstTeam?.id ?? '' });
+    setSelectedPhoto(null);
+    setOriginalPhotoUrl('');
     setFormOpen(true);
   };
 
@@ -59,6 +85,8 @@ export function PlayersPage() {
       photoUrl: player.photoUrl ?? '',
       status: player.status,
     });
+    setSelectedPhoto(null);
+    setOriginalPhotoUrl(player.photoUrl ?? '');
     setFormOpen(true);
   };
 
@@ -68,13 +96,22 @@ export function PlayersPage() {
       notify('Create a tournament and team before adding players.', 'error');
       return;
     }
+    if (!selectedPhoto && photoSource.url === null && (photoSource.kind === 'facebook' || photoSource.kind === 'invalid')) {
+      notify(photoSource.message ?? 'Choose a valid photo or upload one.', 'error');
+      return;
+    }
     setSaving(true);
     try {
+      const photoUrl = selectedPhoto ? await uploadPlayerPhoto(selectedPhoto) : photoSource.url ?? '';
+      const payload = { ...input, photoUrl };
       if (editingId) {
-        await updatePlayer(editingId, input);
+        await updatePlayer(editingId, payload);
+        if (originalPhotoUrl && originalPhotoUrl !== photoUrl) {
+          void removePlayerPhoto(originalPhotoUrl).catch(() => undefined);
+        }
         notify('Player updated.', 'success');
       } else {
-        await createPlayer(input, profile?.uid ?? 'unknown');
+        await createPlayer(payload, profile?.uid ?? 'unknown');
         notify('Player added to the roster.', 'success');
       }
       setFormOpen(false);
@@ -102,6 +139,7 @@ export function PlayersPage() {
     setDeleting(true);
     try {
       await deletePlayer(deleteTarget.id);
+      if (deleteTarget.photoUrl) void removePlayerPhoto(deleteTarget.photoUrl).catch(() => undefined);
       notify('Player removed.', 'success');
       setDeleteTarget(null);
     } catch (deleteError) {
@@ -116,7 +154,7 @@ export function PlayersPage() {
       <PageHeader
         eyebrow="Competition"
         title="Players & captains"
-        description="Manage rosters and assign one captain per team with an atomic, audited database operation."
+        description="Manage rosters and photos, and assign one captain per team with an atomic, audited database operation."
         actions={
           <PermissionGate permission="players.manage">
             <button type="button" className="btn btn-primary" onClick={openCreate} disabled={tournaments.length === 0 || teams.length === 0}>
@@ -150,7 +188,7 @@ export function PlayersPage() {
                   <tr key={player.id}>
                     <td>
                       <div className="row" style={{ gap: 10 }}>
-                        {player.photoUrl ? <img src={player.photoUrl} alt="" style={{ width: 30, height: 30, borderRadius: '50%', objectFit: 'cover' }} /> : <span className="avatar avatar-sm">{player.displayName.slice(0, 2).toUpperCase()}</span>}
+                        <PlayerPhoto player={player} size={30} />
                         <div>
                           <span className="row" style={{ gap: 6 }}>
                             <strong style={{ fontSize: '0.88rem' }}>{player.displayName}</strong>
@@ -247,7 +285,63 @@ export function PlayersPage() {
             </div>
             <div className="field">
               <label htmlFor="player-photo">Photo URL (optional)</label>
-              <input id="player-photo" className="input" placeholder="https://…" value={input.photoUrl} onChange={(event) => setInput({ ...input, photoUrl: event.target.value })} />
+              <input
+                id="player-photo"
+                className="input"
+                placeholder="Image URL or Facebook profile link"
+                value={input.photoUrl}
+                onChange={(event) => setInput({ ...input, photoUrl: event.target.value })}
+              />
+              {photoSource.message && !selectedPhoto && (
+                <span className="faint" style={{ fontSize: '0.72rem', lineHeight: 1.4 }}>{photoSource.message}</span>
+              )}
+            </div>
+          </div>
+          <div className="field">
+            <label>Or upload a photo</label>
+            <span className="faint" style={{ fontSize: '0.72rem' }}>
+              Facebook links are webpages, not images — upload the photo here if the link does not show.
+            </span>
+            <div className="row wrap" style={{ gap: 10, marginTop: 8 }}>
+              <label className="btn btn-glass btn-sm" style={{ cursor: 'pointer' }}>
+                <ImagePlus size={14} /> Choose photo
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                  style={{ display: 'none' }}
+                  disabled={saving}
+                  onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                    setSelectedPhoto(event.target.files?.[0] ?? null);
+                  }}
+                />
+              </label>
+              {photoPreview ? (
+                <img src={photoPreview} alt="Selected player photo preview" style={{ width: 38, height: 38, borderRadius: '50%', objectFit: 'cover' }} />
+              ) : (
+                <PlayerPhoto name={input.displayName} size={38} />
+              )}
+              <span className="faint" style={{ fontSize: '0.74rem', overflowWrap: 'anywhere', flex: 1, minWidth: 160 }}>
+                {selectedPhoto
+                  ? `${selectedPhoto.name} — uploaded when you save`
+                  : photoSource.kind === 'facebook' && photoSource.url
+                    ? 'Facebook profile photo will be used'
+                    : photoSource.url
+                      ? 'Linked image will be used'
+                      : 'No photo — initials will be shown'}
+              </span>
+              {selectedPhoto && (
+                <button
+                  type="button"
+                  className="btn btn-glass btn-sm"
+                  disabled={saving}
+                  onClick={() => {
+                    setSelectedPhoto(null);
+                    setInput((current) => ({ ...current, photoUrl: originalPhotoUrl }));
+                  }}
+                >
+                  Remove
+                </button>
+              )}
             </div>
           </div>
         </form>
