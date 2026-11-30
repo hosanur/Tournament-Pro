@@ -13,6 +13,7 @@ const links = [
   { to: '/live', label: 'Live matches' },
   { to: '/tournaments', label: 'Tournaments' },
   { to: '/register', label: 'Register' },
+  { to: '/status', label: 'Check status' },
   { to: '/about', label: 'About' },
 ];
 
@@ -71,8 +72,8 @@ export function PublicLayout() {
               </>
             ) : (
               <>
-                <Link to="/join" className="btn btn-glass btn-sm desktop-only">Player sign up</Link>
-                <Link to="/login" className="btn btn-primary btn-sm desktop-only">Sign in</Link>
+                <Link to="/status" className="btn btn-primary btn-sm desktop-only">Check status</Link>
+                <Link to="/login" className="btn btn-glass btn-sm desktop-only">Staff sign in</Link>
                 <button
                   type="button"
                   className="icon-button mobile-toggle"
@@ -102,8 +103,8 @@ export function PublicLayout() {
               </>
             ) : (
               <>
-                <Link to="/join" className="nav-link" onClick={() => setMenuOpen(false)}>Player sign up</Link>
-                <Link to="/login" className="nav-link" onClick={() => setMenuOpen(false)}>Sign in</Link>
+                <Link to="/status" className="nav-link" onClick={() => setMenuOpen(false)}>Check status</Link>
+                <Link to="/login" className="nav-link" onClick={() => setMenuOpen(false)}>Staff sign in</Link>
               </>
             )}
           </div>

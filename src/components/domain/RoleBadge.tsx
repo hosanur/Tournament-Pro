@@ -16,6 +16,7 @@ const ROLE_TONE: Record<AppRole, string> = {
   tournament_admin: 'badge-brand',
   fixture_manager: 'badge-info',
   match_operator: 'badge-warning',
+  organizer: 'badge-brand',
   public_viewer: '',
 };
 
@@ -54,10 +55,11 @@ export function FixtureStatusBadge({ status }: { status: Fixture['status'] }) {
 
 export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
   const tone = status === 'paid' ? 'badge-success' : status === 'failed' ? 'badge-danger' : 'badge-warning';
-  return <span className={`badge ${tone}`}>{status === 'paid' ? 'Payment verified' : status === 'failed' ? 'Payment failed' : 'Awaiting verification'}</span>;
+  return <span className={`badge ${tone}`}>{status === 'paid' ? 'Approved' : status === 'failed' ? 'Rejected' : 'Pending'}</span>;
 }
 
 export function RegistrationStatusBadge({ status }: { status: RegistrationStatus }) {
   const tone = status === 'confirmed' ? 'badge-success' : status === 'rejected' ? 'badge-danger' : status === 'cancelled' ? '' : 'badge-info';
-  return <span className={`badge ${tone}`}>{status}</span>;
+  const label = status === 'confirmed' ? 'Approved' : status === 'pending' ? 'Pending' : status === 'rejected' ? 'Rejected' : 'Cancelled';
+  return <span className={`badge ${tone}`}>{label}</span>;
 }

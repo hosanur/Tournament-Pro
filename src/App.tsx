@@ -13,6 +13,7 @@ const TournamentDetailPage = lazy(() => import('@/pages/public/TournamentDetailP
 const RegisterPage = lazy(() => import('@/pages/public/RegisterPage').then((m) => ({ default: m.RegisterPage })));
 const PlayerDashboardPage = lazy(() => import('@/pages/public/PlayerDashboardPage').then((m) => ({ default: m.PlayerDashboardPage })));
 const RegistrationConfirmationPage = lazy(() => import('@/pages/public/RegistrationConfirmationPage').then((m) => ({ default: m.RegistrationConfirmationPage })));
+const StatusLookupPage = lazy(() => import('@/pages/public/StatusLookupPage').then((m) => ({ default: m.StatusLookupPage })));
 const LiveMatchesPage = lazy(() => import('@/pages/public/LiveMatchesPage').then((m) => ({ default: m.LiveMatchesPage })));
 const AboutPage = lazy(() => import('@/pages/public/AboutPage').then((m) => ({ default: m.AboutPage })));
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage').then((m) => ({ default: m.LoginPage })));
@@ -26,6 +27,11 @@ const UsersPage = lazy(() => import('@/pages/admin/UsersPage').then((m) => ({ de
 const InvitationsPage = lazy(() => import('@/pages/admin/InvitationsPage').then((m) => ({ default: m.InvitationsPage })));
 const TournamentsAdminPage = lazy(() => import('@/pages/admin/TournamentsAdminPage').then((m) => ({ default: m.TournamentsAdminPage })));
 const RegistrationsAdminPage = lazy(() => import('@/pages/admin/RegistrationsAdminPage').then((m) => ({ default: m.RegistrationsAdminPage })));
+const OrganizerDeskPage = lazy(() => import('@/pages/admin/OrganizerDeskPage').then((m) => ({ default: m.OrganizerDeskPage })));
+const AreasPage = lazy(() => import('@/pages/admin/AreasPage').then((m) => ({ default: m.AreasPage })));
+const OrganizersPage = lazy(() => import('@/pages/admin/OrganizersPage').then((m) => ({ default: m.OrganizersPage })));
+const PaymentsPage = lazy(() => import('@/pages/admin/PaymentsPage').then((m) => ({ default: m.PaymentsPage })));
+const RevenuePage = lazy(() => import('@/pages/admin/RevenuePage').then((m) => ({ default: m.RevenuePage })));
 const TeamsPage = lazy(() => import('@/pages/admin/TeamsPage').then((m) => ({ default: m.TeamsPage })));
 const PlayersPage = lazy(() => import('@/pages/admin/PlayersPage').then((m) => ({ default: m.PlayersPage })));
 const FixturesPage = lazy(() => import('@/pages/admin/FixturesPage').then((m) => ({ default: m.FixturesPage })));
@@ -63,6 +69,7 @@ export default function App() {
             <Route path="tournaments/:id" element={<TournamentDetailPage />} />
             <Route path="register" element={<RegisterPage />} />
             <Route path="register/:tournamentId" element={<RegisterPage />} />
+            <Route path="status" element={<StatusLookupPage />} />
             <Route path="dashboard" element={<RequireAuth><PlayerDashboardPage /></RequireAuth>} />
             <Route path="registration/:id" element={<RequireAuth><RegistrationConfirmationPage /></RequireAuth>} />
             <Route path="live" element={<LiveMatchesPage />} />
@@ -92,6 +99,11 @@ export default function App() {
             <Route index element={<AdminDashboardPage />} />
             <Route path="tournaments" element={<RequireAuth permission="tournaments.view"><TournamentsAdminPage /></RequireAuth>} />
             <Route path="registrations" element={<RequireAuth permission="registrations.view"><RegistrationsAdminPage /></RequireAuth>} />
+            <Route path="organizer-desk" element={<RequireAuth permission="organizer.access"><OrganizerDeskPage /></RequireAuth>} />
+            <Route path="areas" element={<RequireAuth permission="areas.view"><AreasPage /></RequireAuth>} />
+            <Route path="organizers" element={<RequireAuth permission="organizers.view"><OrganizersPage /></RequireAuth>} />
+            <Route path="payments" element={<RequireAuth permission="payments.view"><PaymentsPage /></RequireAuth>} />
+            <Route path="revenue" element={<RequireAuth permission="revenue.view"><RevenuePage /></RequireAuth>} />
             <Route path="teams" element={<RequireAuth permission="teams.view"><TeamsPage /></RequireAuth>} />
             <Route path="players" element={<RequireAuth permission="players.view"><PlayersPage /></RequireAuth>} />
             <Route path="fixtures" element={<RequireAuth permission="fixtures.view"><FixturesPage /></RequireAuth>} />

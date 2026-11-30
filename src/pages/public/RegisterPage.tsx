@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Camera,
   CheckCircle2,
+  Copy,
   CreditCard,
   Gamepad2,
   Info,
-  LockKeyhole,
-  Mail,
   Phone,
   ShieldCheck,
   Trophy,
@@ -18,52 +17,39 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/common';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/ui/Feedback';
-import { usePublicTournaments, useSiteContent, useTournament, useTournamentRegistrations } from '@/hooks/useDomainData';
-import { contentValue } from '@/lib/content';
+import { usePublicTournaments } from '@/hooks/useDomainData';
 import { toFriendlyError } from '@/lib/errors';
+import {
+  availablePaymentMethods,
+  GUEST_PAYMENT_METHODS,
+  validateGuestRegistration,
+} from '@/lib/guest-registration';
 import { formatDate, formatMoney } from '@/lib/format';
 import {
-  createRegistration,
-  getRegistrationSlotInfo,
+  createGuestRegistration,
+  getRegistrationContext,
   uploadPaymentScreenshot,
 } from '@/services/database-service';
-import { useAuth } from '@/store/AuthProvider';
 import { useToast } from '@/store/ToastProvider';
-import type { PaymentMethod, Registration, SlotInfo } from '@/types';
-
-const PAYMENT_METHODS: PaymentMethod[] = ['bKash', 'Nagad', 'Rocket', 'Bank Transfer', 'Bank Card'];
-
-const methodContentKey: Record<PaymentMethod, string> = {
-  bKash: 'payment_bkash',
-  Nagad: 'payment_nagad',
-  Rocket: 'payment_rocket',
-  'Bank Transfer': 'payment_bank',
-  'Bank Card': 'payment_bank',
-};
+import type { PaymentMethod, RegistrationContext } from '@/types';
 
 export function RegisterPage() {
   const { tournamentId } = useParams<{ tournamentId: string }>();
-  const location = useLocation();
   const navigate = useNavigate();
-  const { isAuthenticated, profile, loading: authLoading } = useAuth();
   const { notify } = useToast();
   const { data: tournaments, loading: tournamentsLoading, error: tournamentsError } = usePublicTournaments();
-  const { data: content } = useSiteContent();
-  const [selectedId, setSelectedId] = useState(tournamentId ?? '');
-  const { tournament } = useTournament(selectedId || undefined);
-  const { data: liveRegistrations } = useTournamentRegistrations(selectedId || undefined);
 
-  const [slot, setSlot] = useState<SlotInfo | null>(null);
-  const [slotLoading, setSlotLoading] = useState(false);
-  const [slotError, setSlotError] = useState<string | null>(null);
-  const [teamName, setTeamName] = useState('');
-  const [captainName, setCaptainName] = useState('');
+  const [selectedId, setSelectedId] = useState(tournamentId ?? '');
+  const [context, setContext] = useState<RegistrationContext | null>(null);
+  const [contextLoading, setContextLoading] = useState(false);
+  const [contextError, setContextError] = useState<string | null>(null);
+
+  const [playerName, setPlayerName] = useState('');
   const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState(profile?.email ?? '');
-  const [members, setMembers] = useState('');
+  const [teamName, setTeamName] = useState('');
   const [gameId, setGameId] = useState('');
+  const [playerDetails, setPlayerDetails] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('bKash');
-  const [paymentNumber, setPaymentNumber] = useState('');
   const [transactionId, setTransactionId] = useState('');
   const [screenshot, setScreenshot] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -74,23 +60,35 @@ export function RegisterPage() {
   }, [tournamentId]);
 
   useEffect(() => {
-    if (profile?.email && !email) setEmail(profile.email);
-  }, [profile?.email, email]);
-
-  useEffect(() => {
     if (!selectedId) {
-      setSlot(null);
+      setContext(null);
+      setContextError(null);
       return;
     }
     let active = true;
-    setSlotLoading(true);
-    setSlotError(null);
-    getRegistrationSlotInfo(selectedId)
-      .then((info) => { if (active) setSlot(info); })
-      .catch((error: unknown) => { if (active) setSlotError(toFriendlyError(error)); })
-      .finally(() => { if (active) setSlotLoading(false); });
-    return () => { active = false; };
-  }, [selectedId, liveRegistrations.length]);
+    setContextLoading(true);
+    setContextError(null);
+    getRegistrationContext(selectedId)
+      .then((next) => {
+        if (!active) return;
+        setContext(next);
+        const methods = availablePaymentMethods(next);
+        if (methods.length > 0) {
+          setPaymentMethod((current) => (methods.includes(current) ? current : methods[0]));
+        }
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setContext(null);
+        setContextError(toFriendlyError(error));
+      })
+      .finally(() => {
+        if (active) setContextLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedId]);
 
   useEffect(() => {
     return () => {
@@ -98,16 +96,15 @@ export function RegisterPage() {
     };
   }, [previewUrl]);
 
-  const paymentInstructions = useMemo(() => {
-    const detail = contentValue(content, methodContentKey[paymentMethod], 'Payment details will be announced by the organiser.');
-    const general = contentValue(content, 'payment_instructions', '');
-    return general ? `${detail}\n\n${general}` : detail;
-  }, [content, paymentMethod]);
-
-  const fee = slot?.entryFee ?? tournament?.entryFee ?? 0;
-  const slotsLabel = slot?.maxParticipants
-    ? `${slot.availableSlots ?? 0} of ${slot.maxParticipants} slots left`
+  const methods = useMemo(() => availablePaymentMethods(context), [context]);
+  const selectedTournament = tournaments.find((item) => item.id === selectedId);
+  const fee = context?.entryFee ?? selectedTournament?.entryFee ?? 0;
+  const slotsLabel = context?.maxParticipants
+    ? `${context.availableSlots ?? 0} of ${context.maxParticipants} slots left`
     : 'Open slots';
+  const paymentDestination = paymentMethod === 'Bank Transfer'
+    ? context?.paymentNumbers['Bank Transfer'] ?? ''
+    : context?.paymentNumbers[paymentMethod] ?? '';
 
   const handleFile = (file: File | undefined) => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -115,50 +112,65 @@ export function RegisterPage() {
     setPreviewUrl(file ? URL.createObjectURL(file) : null);
   };
 
+  const copyDestination = async () => {
+    if (!paymentDestination) return;
+    try {
+      await navigator.clipboard.writeText(paymentDestination);
+      notify('Payment detail copied.', 'success');
+    } catch {
+      notify('Select and copy the number manually.', 'error');
+    }
+  };
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!selectedId) {
+    if (!selectedId || !context) {
       notify('Choose a tournament first.', 'error');
       return;
     }
-    if (!isAuthenticated || authLoading) {
-      const next = `${location.pathname}${location.search}`;
-      navigate(`/login?next=${encodeURIComponent(next)}`);
+    const validationError = validateGuestRegistration({
+      playerName,
+      phone,
+      teamName,
+      gameId,
+      playerDetails,
+      paymentMethod,
+      transactionId,
+      screenshot,
+    });
+    if (validationError) {
+      notify(validationError, 'error');
       return;
     }
-    if (profile?.status !== 'active') {
-      notify(profile?.status === 'pending' ? 'Your account is waiting for approval.' : 'Your account is not active.', 'error');
-      return;
-    }
-    if (!slot?.isOpen) {
+    if (!context.isOpen) {
       notify('Registration for this tournament is closed or full.', 'error');
       return;
     }
-    if (!screenshot) {
-      notify('Upload the payment screenshot before submitting.', 'error');
+    if (methods.length === 0) {
+      notify('Payment details are not configured for this tournament yet.', 'error');
       return;
     }
-    if (!profile) return;
+    if (!paymentDestination) {
+      notify('Choose a payment method shown for this tournament.', 'error');
+      return;
+    }
 
     setBusy(true);
     try {
-      const screenshotPath = await uploadPaymentScreenshot(screenshot, profile.uid);
-      const registration: Registration = await createRegistration({
+      const path = await uploadPaymentScreenshot(screenshot as File, selectedId);
+      const registration = await createGuestRegistration({
         tournamentId: selectedId,
-        teamName,
-        captainName,
+        playerName,
         phone,
-        email,
-        teamMembers: members,
+        teamName,
         gameId,
+        playerDetails,
         paymentMethod,
-        paymentNumber,
         transactionId,
-        amount: slot.entryFee,
-        screenshotPath,
+        screenshotPath: path,
       });
-      notify('Registration submitted. Admin verification is required before confirmation.', 'success');
-      navigate(`/registration/${registration.id}`);
+      notify('Submitted. Save your Registration ID — use it with your phone number to check status.', 'success');
+      navigate(`/status?code=${encodeURIComponent(registration.registrationCode)}&phone=${encodeURIComponent(phone)}`);
     } catch (submitError) {
       notify(toFriendlyError(submitError), 'error');
     } finally {
@@ -167,29 +179,23 @@ export function RegisterPage() {
   };
 
   if (tournamentsError) {
-    return (
-      <div className="glass glass-card card-flat">
-        <ErrorState message={tournamentsError} />
-      </div>
-    );
+    return <ErrorState message={tournamentsError} />;
   }
 
   return (
     <div className="stack registration-page">
       <PageHeader
-        eyebrow="Tournament registration"
-        title="Claim your slot"
-        description="Submit your team details and payment proof. Your place is confirmed only after an administrator verifies the transaction."
+        eyebrow="Guest registration"
+        title="Claim your slot — no account needed"
+        description="Choose your tournament, send the fee to that tournament’s organiser, and upload payment proof. Your slot is confirmed only after the organiser verifies the transaction."
       />
 
-      {!isAuthenticated && !authLoading && (
-        <div className="notice reg-notice">
-          <LockKeyhole size={18} />
-          <span>
-            You can fill the form now. To submit, <Link to={`/join?next=${encodeURIComponent(location.pathname + location.search)}`} className="link-button">create a free player account</Link> or <Link to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} className="link-button">sign in</Link>.
-          </span>
-        </div>
-      )}
+      <div className="notice reg-notice">
+        <ShieldCheck size={18} />
+        <span>
+          No signup or login. Save your <strong>Registration ID</strong> and the phone number you enter below — those two values are your status lookup key. <Link to="/status" className="link-button">Check an existing registration</Link>.
+        </span>
+      </div>
 
       <div className="registration-layout">
         <form className="stack" onSubmit={handleSubmit}>
@@ -198,7 +204,7 @@ export function RegisterPage() {
               <span className="reg-step">01</span>
               <div>
                 <h2>Choose your event</h2>
-                <p>Pick the tournament you want to join.</p>
+                <p>Tournament fee, area, organiser and payment details load from the selected event.</p>
               </div>
             </div>
             {tournamentsLoading ? (
@@ -218,67 +224,67 @@ export function RegisterPage() {
                   <option value="">Select a tournament…</option>
                   {tournaments.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.name}{item.status === 'registration' ? ' · Registration open' : ''}
+                      {item.name}{item.registrationOpen ? ' · Registration open' : ''}
                     </option>
                   ))}
                 </select>
               </div>
             )}
-            {selectedId && tournament && (
+            {contextLoading && selectedId && <LoadingBlock rows={3} />}
+            {contextError && <div className="notice"><AlertTriangle size={16} /> {contextError}</div>}
+            {context && (
               <div className="reg-tournament-summary">
                 <div>
-                  <strong>{tournament.name}</strong>
-                  <span className="muted" style={{ fontSize: '0.8rem' }}>{tournament.format || 'Tournament'} · {formatDate(tournament.startDate)}</span>
+                  <strong>{context.tournamentName}</strong>
+                  <span className="muted" style={{ fontSize: '0.8rem' }}>
+                    {context.areaName} · {context.format || 'Tournament'}{selectedTournament ? ` · ${formatDate(selectedTournament.startDate)}` : ''}
+                  </span>
                 </div>
-                <span className="badge badge-brand">{slotsLabel}</span>
+                <span className={`badge ${context.isOpen ? 'badge-success' : 'badge-warning'}`}>{slotsLabel}</span>
               </div>
             )}
-            {slotError && <div className="notice"><AlertTriangle size={16} /> {slotError}</div>}
           </section>
 
           <section className="glass glass-card reg-panel animate-in animate-delay-1">
             <div className="reg-section-head">
               <span className="reg-step">02</span>
               <div>
-                <h2>Team & contact details</h2>
-                <p>Captain details are used for confirmation and schedule updates.</p>
+                <h2>Player & team details</h2>
+                <p>These details are saved with your entry. Nothing here creates an account.</p>
               </div>
             </div>
             <div className="grid-2">
               <div className="field">
-                <label htmlFor="reg-team"><Gamepad2 size={14} /> Player / Team name</label>
-                <input id="reg-team" className="input" value={teamName} onChange={(event) => setTeamName(event.target.value)} placeholder="e.g. Banglar Bagh" required />
+                <label htmlFor="reg-player"><UserRound size={14} /> Player name</label>
+                <input id="reg-player" className="input" value={playerName} onChange={(event) => setPlayerName(event.target.value)} placeholder="Full name" required />
               </div>
-              <div className="field">
-                <label htmlFor="reg-captain"><UserRound size={14} /> Captain name</label>
-                <input id="reg-captain" className="input" value={captainName} onChange={(event) => setCaptainName(event.target.value)} placeholder="Full name" required />
-              </div>
-            </div>
-            <div className="grid-2">
               <div className="field">
                 <label htmlFor="reg-phone"><Phone size={14} /> Phone number</label>
                 <input id="reg-phone" className="input" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="01XXXXXXXXX" required />
               </div>
+            </div>
+            <div className="grid-2">
               <div className="field">
-                <label htmlFor="reg-email"><Mail size={14} /> Email address</label>
-                <input id="reg-email" className="input" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="captain@example.com" required />
+                <label htmlFor="reg-team"><UsersRound size={14} /> Team name</label>
+                <input id="reg-team" className="input" value={teamName} onChange={(event) => setTeamName(event.target.value)} placeholder="e.g. Banglar Bagh" required />
+              </div>
+              <div className="field">
+                <label htmlFor="reg-game"><Gamepad2 size={14} /> Game ID</label>
+                <input id="reg-game" className="input" value={gameId} onChange={(event) => setGameId(event.target.value)} placeholder="In-game ID" required />
               </div>
             </div>
             <div className="field">
-              <label htmlFor="reg-game"><Gamepad2 size={14} /> Game ID / Player ID</label>
-              <input id="reg-game" className="input" value={gameId} onChange={(event) => setGameId(event.target.value)} placeholder="In-game ID" required />
-            </div>
-            <div className="field">
-              <label htmlFor="reg-members"><UsersRound size={14} /> Team members</label>
+              <label htmlFor="reg-details">Player details</label>
               <textarea
-                id="reg-members"
+                id="reg-details"
                 className="textarea"
                 rows={4}
-                value={members}
-                onChange={(event) => setMembers(event.target.value)}
-                placeholder="One member per line"
+                value={playerDetails}
+                onChange={(event) => setPlayerDetails(event.target.value)}
+                placeholder="Role, squad details, or anything the organiser should know"
+                required
               />
-              <span className="field-hint">Optional for solo registrations. Include the captain in the list if you want them shown on the receipt.</span>
+              <span className="field-hint">Used only by the organiser reviewing your entry.</span>
             </div>
           </section>
 
@@ -286,67 +292,82 @@ export function RegisterPage() {
             <div className="reg-section-head">
               <span className="reg-step">03</span>
               <div>
-                <h2>Send entry fee & upload proof</h2>
-                <p>Use one of the official numbers below, then paste the transaction ID from the confirmation message.</p>
+                <h2>Send fee & upload proof</h2>
+                <p>Use the number shown for this tournament, then paste the Transaction ID and upload the screenshot.</p>
               </div>
             </div>
 
+            {context && !context.hasPaymentConfig && (
+              <div className="notice">
+                <AlertTriangle size={16} /> Payment details for this tournament have not been configured yet. Please check back later.
+              </div>
+            )}
+
             <div className="payment-methods">
-              {PAYMENT_METHODS.map((method) => (
-                <button
-                  key={method}
-                  type="button"
-                  className={`payment-method${paymentMethod === method ? ' active' : ''}`}
-                  onClick={() => {
-                    setPaymentMethod(method);
-                    setPaymentNumber('');
-                  }}
-                >
-                  <CreditCard size={16} />
-                  {method}
-                </button>
-              ))}
+              {GUEST_PAYMENT_METHODS.map((method) => {
+                const configured = Boolean(context?.paymentNumbers[method]?.trim());
+                return (
+                  <button
+                    key={method}
+                    type="button"
+                    className={`payment-method${paymentMethod === method ? ' active' : ''}`}
+                    disabled={!configured}
+                    onClick={() => setPaymentMethod(method)}
+                  >
+                    <CreditCard size={16} />
+                    {method}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="payment-info">
               <div className="row-between wrap" style={{ gap: 12 }}>
                 <div>
-                  <span className="eyebrow">Payment destination</span>
-                  <strong style={{ display: 'block', marginTop: 6, whiteSpace: 'pre-line' }}>{paymentInstructions.split('\n\n')[0]}</strong>
+                  <span className="eyebrow">Pay this organiser</span>
+                  <strong style={{ display: 'block', marginTop: 6 }}>
+                    {context?.organizerName ?? 'Organiser not assigned'}
+                    {context?.organizerPhone ? ` · ${context.organizerPhone}` : ''}
+                  </strong>
                 </div>
                 <span className="badge badge-warning">Manual verification</span>
               </div>
               <div className="divider" style={{ margin: '14px 0' }} />
-              <div className="grid-2">
-                <div className="field" style={{ margin: 0 }}>
-                  <label htmlFor="reg-payment-number">Number / account you sent to</label>
-                  <input
-                    id="reg-payment-number"
-                    className="input"
-                    value={paymentNumber}
-                    onChange={(event) => setPaymentNumber(event.target.value)}
-                    placeholder="Copy the number shown above"
-                    required
-                  />
+              <div className="row-between wrap" style={{ gap: 12 }}>
+                <div>
+                  <span className="eyebrow">{paymentMethod === 'Bank Transfer' ? 'Bank account details' : `${paymentMethod} number`}</span>
+                  <strong className="code-chip" style={{ display: 'block', marginTop: 6, whiteSpace: 'pre-line' }}>
+                    {paymentDestination || 'Not configured for this tournament'}
+                  </strong>
                 </div>
-                <div className="field" style={{ margin: 0 }}>
-                  <label htmlFor="reg-trx">Transaction ID</label>
-                  <input
-                    id="reg-trx"
-                    className="input code-input"
-                    value={transactionId}
-                    onChange={(event) => setTransactionId(event.target.value)}
-                    placeholder="e.g. ABC123DEF4"
-                    minLength={4}
-                    required
-                  />
-                </div>
+                {paymentDestination && (
+                  <button type="button" className="btn btn-glass btn-sm" onClick={() => void copyDestination()}>
+                    <Copy size={15} /> Copy
+                  </button>
+                )}
               </div>
-              {paymentInstructions.includes('\n\n') && (
-                <p className="muted" style={{ fontSize: '0.8rem', marginTop: 12, whiteSpace: 'pre-line' }}>
-                  {paymentInstructions.split('\n\n').slice(1).join('\n\n')}
+              {context?.instructions && (
+                <p className="muted" style={{ fontSize: '0.82rem', marginTop: 14 }}>
+                  {context.instructions}
                 </p>
               )}
+              {context?.gateway.enabled && (
+                <div className="notice" style={{ marginTop: 12 }}>
+                  <Info size={16} /> A gateway account is configured for this organiser, but this tournament currently uses manual verification. Do not use a card number here.
+                </div>
+              )}
+              <div className="field" style={{ marginTop: 16 }}>
+                <label htmlFor="reg-trx"><CreditCard size={14} /> Transaction ID</label>
+                <input
+                  id="reg-trx"
+                  className="input code-input"
+                  value={transactionId}
+                  onChange={(event) => setTransactionId(event.target.value)}
+                  placeholder="Copy the ID from your payment confirmation"
+                  minLength={4}
+                  required
+                />
+              </div>
             </div>
 
             <div className="field">
@@ -358,7 +379,7 @@ export function RegisterPage() {
                   <UploadCloud size={28} />
                 )}
                 <strong>{screenshot ? screenshot.name : 'Click to upload confirmation screenshot'}</strong>
-                <span className="field-hint">JPG, PNG or WEBP · up to 5 MB · stored privately and visible only to you and authorised staff.</span>
+                <span className="field-hint">JPG, PNG or WEBP · up to 5 MB · stored privately and visible only to the organiser reviewing this tournament.</span>
               </label>
               <input
                 id="reg-screenshot"
@@ -372,24 +393,28 @@ export function RegisterPage() {
             <div className="fee-summary">
               <div>
                 <span className="muted">Entry fee</span>
-                <strong>{slotLoading ? 'Loading…' : formatMoney(fee)}</strong>
+                <strong>{contextLoading ? 'Loading…' : formatMoney(fee)}</strong>
               </div>
               <div className="divider" style={{ margin: 0 }} />
               <div className="row-between">
                 <span className="row" style={{ gap: 8 }}><Info size={15} /> Total to send</span>
                 <strong className="text-gradient" style={{ fontSize: '1.6rem' }}>{formatMoney(fee)}</strong>
               </div>
-              {slot && !slot.isOpen && (
+              {context && !context.isOpen && (
                 <div className="notice"><AlertTriangle size={16} /> Registration is currently closed or all slots are filled.</div>
               )}
             </div>
 
-            <button type="submit" className="btn btn-primary btn-lg btn-block register-submit" disabled={busy || slotLoading}>
+            <button
+              type="submit"
+              className="btn btn-primary btn-lg btn-block register-submit"
+              disabled={busy || contextLoading || !context?.isOpen || methods.length === 0}
+            >
               {busy ? <span className="spinner" /> : <ShieldCheck size={18} />}
               {busy ? 'Submitting…' : 'Submit registration & payment proof'}
             </button>
             <p className="center faint" style={{ fontSize: '0.76rem', margin: '12px 0 0' }}>
-              No payment is marked paid automatically. An admin verifies your TrxID and screenshot before approval.
+              Nothing is marked approved automatically. The organiser checks the TrxID and screenshot before confirming your entry.
             </p>
           </section>
         </form>
@@ -399,21 +424,22 @@ export function RegisterPage() {
             <span className="eyebrow">How it works</span>
             <h3>From payment to confirmation</h3>
             <ol className="reg-steps">
-              <li><span>1</span> Send the exact fee using one of the listed methods.</li>
-              <li><span>2</span> Copy the transaction ID from the confirmation message.</li>
-              <li><span>3</span> Upload a screenshot and submit this form.</li>
-              <li><span>4</span> Admin verifies the transaction and approves your entry.</li>
+              <li><span>1</span> Send the exact fee to the number shown for your tournament.</li>
+              <li><span>2</span> Copy the Transaction ID from the confirmation message.</li>
+              <li><span>3</span> Upload the screenshot and submit the guest form.</li>
+              <li><span>4</span> Save your Registration ID and check status with your phone number.</li>
+              <li><span>5</span> The organiser verifies the transaction and approves your entry.</li>
             </ol>
             <div className="notice" style={{ margin: 0 }}>
-              <CheckCircle2 size={17} /> Your receipt and schedule appear in <Link to="/dashboard" className="link-button">My registrations</Link> after submission.
+              <CheckCircle2 size={17} /> Already registered? <Link to="/status" className="link-button">Look up your status</Link> with your Registration ID and phone number.
             </div>
           </div>
 
           <div className="glass glass-card reg-help animate-in animate-delay-3">
-            <span className="eyebrow">Paid securely</span>
-            <h3>No card details stored</h3>
+            <span className="eyebrow">Private by design</span>
+            <h3>No account, no card data</h3>
             <p className="muted" style={{ fontSize: '0.84rem' }}>
-              Bank/card transfers are settled through your bank or mobile banking app. Tournament Pro stores only the transaction reference and your screenshot — never card numbers or PINs.
+              Tournament Pro stores the transaction reference and your screenshot only. Payment screenshots are private and scoped to the organiser handling your tournament.
             </p>
           </div>
         </aside>

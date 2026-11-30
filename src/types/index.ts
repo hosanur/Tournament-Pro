@@ -1,12 +1,13 @@
 /** Supabase/Postgres returns ISO strings; the client normalises them to Date. */
 export type AppTimestamp = Date | string;
 
-/** The five roles supported in Phase 1. */
+/** Platform roles, including invite-only area organizers. */
 export type AppRole =
   | 'super_admin'
   | 'tournament_admin'
   | 'fixture_manager'
   | 'match_operator'
+  | 'organizer'
   | 'public_viewer';
 
 export type UserStatus = 'active' | 'pending' | 'suspended';
@@ -37,7 +38,15 @@ export type Permission =
   | 'settings.manage'
   | 'audit.view'
   | 'registrations.view'
-  | 'registrations.manage';
+  | 'registrations.manage'
+  | 'areas.view'
+  | 'areas.manage'
+  | 'organizers.view'
+  | 'organizers.manage'
+  | 'payments.view'
+  | 'payments.manage'
+  | 'revenue.view'
+  | 'organizer.access';
 
 export type PermissionOverrides = Partial<Record<Permission, boolean>>;
 
@@ -49,6 +58,7 @@ export interface AppUser {
   role: AppRole;
   status: UserStatus;
   accountType?: 'staff' | 'player';
+  organizerId?: string;
   permissionOverrides: PermissionOverrides;
   tournamentIds: string[];
   createdAt: AppTimestamp;
@@ -103,6 +113,8 @@ export interface Tournament {
   maxParticipants: number;
   registrationOpen: boolean;
   registrationDeadline?: AppTimestamp;
+  areaId?: string;
+  organizerId?: string;
   createdBy: string;
   createdAt: AppTimestamp;
   updatedAt: AppTimestamp;
@@ -111,15 +123,59 @@ export interface Tournament {
 export type PaymentStatus = 'pending' | 'paid' | 'failed';
 export type RegistrationStatus = 'pending' | 'confirmed' | 'rejected' | 'cancelled';
 export type PaymentMethod = 'bKash' | 'Nagad' | 'Rocket' | 'Bank Transfer' | 'Bank Card';
+export type PaymentRecordStatus = 'pending' | 'approved' | 'rejected';
+export type GatewayProvider = 'none' | 'sslcommerz' | 'bkash' | 'nagad' | 'rocket' | 'other';
+export type GatewayMode = 'disabled' | 'sandbox' | 'live';
+
+export interface Area {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  city: string;
+  isActive: boolean;
+  createdAt: AppTimestamp;
+  updatedAt: AppTimestamp;
+}
+
+export interface Organizer {
+  id: string;
+  areaId: string;
+  areaName?: string;
+  name: string;
+  phone: string;
+  email: string;
+  bkashNumber: string;
+  nagadNumber: string;
+  rocketNumber: string;
+  bankDetails: string;
+  gatewayProvider: GatewayProvider;
+  gatewayMode: GatewayMode;
+  gatewayStoreId: string;
+  /** A secret reference name, never an API secret exposed to the browser. */
+  gatewaySecretRef: string;
+  paymentEditable: boolean;
+  isActive: boolean;
+  linkedUserId?: string;
+  createdBy?: string;
+  createdAt: AppTimestamp;
+  updatedAt: AppTimestamp;
+}
 
 export interface Registration {
   id: string;
   registrationCode: string;
   tournamentId: string;
-  userId: string;
+  userId: string | null;
+  isGuest: boolean;
+  playerName: string;
+  playerDetails: string;
+  areaId?: string;
+  organizerId?: string;
   teamName: string;
   captainName: string;
   phone: string;
+  phoneDigits: string;
   email: string;
   teamMembers: string;
   gameId: string;
@@ -129,11 +185,34 @@ export interface Registration {
   screenshotPath: string | null;
   amount: number;
   status: RegistrationStatus;
+  statusLabel: string;
   paymentStatus: PaymentStatus;
+  paymentStatusLabel: string;
   paymentVerifiedAt?: AppTimestamp;
   reviewedAt?: AppTimestamp;
+  reviewedBy?: string;
   rejectionReason?: string;
   version: number;
+  createdAt: AppTimestamp;
+  updatedAt: AppTimestamp;
+}
+
+export interface PaymentRecord {
+  id: string;
+  registrationId: string;
+  tournamentId: string;
+  organizerId?: string;
+  attempt: number;
+  paymentMethod: PaymentMethod;
+  paymentNumber: string;
+  transactionId: string;
+  screenshotPath: string;
+  amount: number;
+  status: PaymentRecordStatus;
+  reviewNote?: string;
+  submittedBy?: string;
+  reviewedBy?: string;
+  reviewedAt?: AppTimestamp;
   createdAt: AppTimestamp;
   updatedAt: AppTimestamp;
 }
@@ -147,6 +226,26 @@ export interface SlotInfo {
   registrationOpen: boolean;
   registrationDeadline?: AppTimestamp;
   isOpen: boolean;
+}
+
+export interface RegistrationContext extends SlotInfo {
+  tournamentName: string;
+  location: string;
+  format: string;
+  areaId?: string;
+  areaName: string;
+  organizerId?: string;
+  organizerName: string;
+  organizerPhone: string;
+  paymentNumbers: Partial<Record<PaymentMethod, string>>;
+  hasPaymentConfig: boolean;
+  gateway: {
+    provider: GatewayProvider;
+    mode: GatewayMode;
+    storeId?: string;
+    enabled: boolean;
+  };
+  instructions: string;
 }
 
 export interface RegistrationStats {
@@ -165,6 +264,23 @@ export interface RegistrationStats {
     tournamentName: string;
     registrations: number;
     confirmed: number;
+    revenue: number;
+  }[];
+}
+
+export interface RevenueReport {
+  approvedPayments: number;
+  approvedRevenue: number;
+  byArea: {
+    areaId?: string;
+    areaName: string;
+    payments: number;
+    revenue: number;
+  }[];
+  byTournament: {
+    tournamentId: string;
+    tournamentName: string;
+    payments: number;
     revenue: number;
   }[];
 }

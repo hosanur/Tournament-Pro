@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import {
+  BarChart3,
+  Building2,
   CalendarRange,
   ClipboardCheck,
   ClipboardList,
+  CreditCard,
   FileText,
   History,
   LayoutDashboard,
+  MapPin,
   Megaphone,
   Menu,
   Radio,
@@ -41,6 +45,9 @@ const navSections: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/admin/tournaments', label: 'Tournaments', icon: Trophy, permission: 'tournaments.view' },
       { to: '/admin/registrations', label: 'Registrations', icon: ClipboardCheck, permission: 'registrations.view' },
+      { to: '/admin/organizer-desk', label: 'Organizer desk', icon: ClipboardCheck, permission: 'organizer.access' },
+      { to: '/admin/payments', label: 'Payment ledger', icon: CreditCard, permission: 'payments.view' },
+      { to: '/admin/revenue', label: 'Revenue', icon: BarChart3, permission: 'revenue.view' },
       { to: '/admin/teams', label: 'Teams', icon: UsersRound, permission: 'teams.view' },
       { to: '/admin/players', label: 'Players & captains', icon: UserCheck, permission: 'players.view' },
       { to: '/admin/fixtures', label: 'Fixtures', icon: CalendarRange, permission: 'fixtures.view' },
@@ -58,6 +65,8 @@ const navSections: { label: string; items: NavItem[] }[] = [
   {
     label: 'Administration',
     items: [
+      { to: '/admin/areas', label: 'Areas', icon: MapPin, permission: 'areas.view' },
+      { to: '/admin/organizers', label: 'Organizers', icon: Building2, permission: 'organizers.view' },
       { to: '/admin/users', label: 'Users & roles', icon: UsersRound, permission: 'users.view' },
       { to: '/admin/invitations', label: 'Invitations', icon: UserCog, permission: 'invitations.view' },
       { to: '/admin/audit', label: 'Audit log', icon: History, permission: 'audit.view' },
@@ -73,6 +82,11 @@ const routeLabels: Record<string, string> = {
   admin: 'Admin',
   tournaments: 'Tournaments',
   registrations: 'Registrations',
+  'organizer-desk': 'Organizer desk',
+  areas: 'Areas',
+  organizers: 'Organizers',
+  payments: 'Payment ledger',
+  revenue: 'Revenue',
   teams: 'Teams',
   players: 'Players & captains',
   fixtures: 'Fixtures',

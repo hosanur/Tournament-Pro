@@ -19,22 +19,20 @@ import { useAllTournaments, useFixtures, useMatches, useMyRegistrations } from '
 import { toFriendlyError } from '@/lib/errors';
 import { downloadReceipt } from '@/lib/exports';
 import { formatDateTime, formatMoney } from '@/lib/format';
+import { GUEST_PAYMENT_METHODS } from '@/lib/guest-registration';
 import {
   cancelRegistration,
   getPaymentScreenshotUrl,
-  resubmitRegistrationPayment,
+  resubmitGuestPayment,
   uploadPaymentScreenshot,
 } from '@/services/database-service';
 import { useAuth } from '@/store/AuthProvider';
 import { useToast } from '@/store/ToastProvider';
 import type { PaymentMethod, Registration } from '@/types';
 
-const RESUBMIT_METHODS: PaymentMethod[] = ['bKash', 'Nagad', 'Rocket', 'Bank Transfer', 'Bank Card'];
-
 interface ResubmitForm {
   registration: Registration;
   method: PaymentMethod;
-  paymentNumber: string;
   transactionId: string;
   screenshot: File | null;
 }
@@ -105,14 +103,14 @@ export function PlayerDashboardPage() {
 
   const submitResubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!resubmit || !profile?.uid || !resubmit.screenshot) return;
+    if (!resubmit || !resubmit.screenshot) return;
     setResubmitting(true);
     try {
-      const path = await uploadPaymentScreenshot(resubmit.screenshot, profile.uid);
-      await resubmitRegistrationPayment({
-        registrationId: resubmit.registration.id,
+      const path = await uploadPaymentScreenshot(resubmit.screenshot, resubmit.registration.tournamentId);
+      await resubmitGuestPayment({
+        registrationCode: resubmit.registration.registrationCode,
+        phone: resubmit.registration.phone,
         paymentMethod: resubmit.method,
-        paymentNumber: resubmit.paymentNumber,
         transactionId: resubmit.transactionId,
         screenshotPath: path,
       });
@@ -217,7 +215,7 @@ export function PlayerDashboardPage() {
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
-                      onClick={() => setResubmit({ registration, method: registration.paymentMethod, paymentNumber: '', transactionId: '', screenshot: null })}
+                      onClick={() => setResubmit({ registration, method: registration.paymentMethod, transactionId: '', screenshot: null })}
                     >
                       <RotateCcw size={15} /> Resubmit proof
                     </button>
@@ -284,18 +282,12 @@ export function PlayerDashboardPage() {
                 value={resubmit.method}
                 onChange={(event) => setResubmit({ ...resubmit, method: event.target.value as PaymentMethod })}
               >
-                {RESUBMIT_METHODS.map((method) => <option key={method} value={method}>{method}</option>)}
+                {GUEST_PAYMENT_METHODS.map((method) => <option key={method} value={method}>{method}</option>)}
               </select>
             </div>
-            <div className="grid-2">
-              <div className="field">
-                <label htmlFor="resubmit-number">Number / account used</label>
-                <input id="resubmit-number" className="input" value={resubmit.paymentNumber} onChange={(event) => setResubmit({ ...resubmit, paymentNumber: event.target.value })} required />
-              </div>
-              <div className="field">
-                <label htmlFor="resubmit-trx">New transaction ID</label>
-                <input id="resubmit-trx" className="input" value={resubmit.transactionId} onChange={(event) => setResubmit({ ...resubmit, transactionId: event.target.value })} minLength={4} required />
-              </div>
+            <div className="field">
+              <label htmlFor="resubmit-trx">New transaction ID</label>
+              <input id="resubmit-trx" className="input" value={resubmit.transactionId} onChange={(event) => setResubmit({ ...resubmit, transactionId: event.target.value })} minLength={4} required />
             </div>
             <div className="field">
               <label htmlFor="resubmit-screenshot">New screenshot</label>

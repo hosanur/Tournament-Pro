@@ -1,4 +1,4 @@
-import type { Registration, Tournament } from '@/types';
+import type { PaymentRecord, Registration, RevenueReport, Tournament } from '@/types';
 import { formatDateTime, formatMoney } from './format';
 
 function escapeHtml(value: unknown): string {
@@ -109,4 +109,55 @@ export function downloadRegistrationsCsv(
   );
   const csv = [headers.map(csvCell).join(','), ...lines].join('\r\n');
   downloadFile(`registrations-${new Date().toISOString().slice(0, 10)}.csv`, `\uFEFF${csv}`, 'text/csv;charset=utf-8');
+}
+
+/** One row per payment attempt, including rejected proofs kept in the ledger. */
+export function downloadPaymentRecordsCsv(
+  records: PaymentRecord[],
+  registrations: Registration[] = [],
+  tournaments: Tournament[] = [],
+): void {
+  const registrationNames = new Map(
+    registrations.map((registration) => [registration.id, registration.registrationCode]),
+  );
+  const tournamentNames = new Map(tournaments.map((tournament) => [tournament.id, tournament.name]));
+  const headers = [
+    'Attempt', 'Registration ID', 'Tournament', 'Method', 'Sent to', 'Transaction ID',
+    'Amount (BDT)', 'Status', 'Review note', 'Submitted', 'Reviewed',
+  ];
+  const lines = records.map((record) =>
+    [
+      record.attempt,
+      registrationNames.get(record.registrationId) ?? record.registrationId,
+      tournamentNames.get(record.tournamentId) ?? record.tournamentId,
+      record.paymentMethod,
+      record.paymentNumber,
+      record.transactionId,
+      record.amount,
+      record.status,
+      record.reviewNote ?? '',
+      formatDateTime(record.createdAt),
+      record.reviewedAt ? formatDateTime(record.reviewedAt) : '',
+    ]
+      .map(csvCell)
+      .join(','),
+  );
+  const csv = [headers.map(csvCell).join(','), ...lines].join('\r\n');
+  downloadFile(`payment-attempts-${new Date().toISOString().slice(0, 10)}.csv`, `\uFEFF${csv}`, 'text/csv;charset=utf-8');
+}
+
+export function downloadRevenueCsv(report: RevenueReport): void {
+  const headers = ['Scope', 'ID', 'Name', 'Approved payments', 'Revenue (BDT)'];
+  const lines = [
+    ...report.byArea.map((row) => ['Area', row.areaId ?? '', row.areaName, row.payments, row.revenue]),
+    ...report.byTournament.map((row) => [
+      'Tournament',
+      row.tournamentId,
+      row.tournamentName,
+      row.payments,
+      row.revenue,
+    ]),
+  ].map((row) => row.map(csvCell).join(','));
+  const csv = [headers.map(csvCell).join(','), ...lines].join('\r\n');
+  downloadFile(`revenue-${new Date().toISOString().slice(0, 10)}.csv`, `\uFEFF${csv}`, 'text/csv;charset=utf-8');
 }

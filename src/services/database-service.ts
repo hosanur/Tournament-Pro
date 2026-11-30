@@ -14,17 +14,24 @@ import type { MatchAction } from '@/lib/matches';
 import type {
   Announcement,
   AppUser,
+  Area,
   AuditLog,
   Fixture,
+  GatewayMode,
+  GatewayProvider,
   Invitation,
   Match,
   MatchEvent,
   MatchEventType,
   MatchStatistics,
+  Organizer,
   PaymentMethod,
+  PaymentRecord,
   Player,
   Registration,
+  RegistrationContext,
   RegistrationStats,
+  RevenueReport,
   SiteContent,
   SlotInfo,
   Team,
@@ -34,15 +41,20 @@ import type {
 } from '@/types';
 import {
   mapAnnouncement,
+  mapArea,
   mapAuditLog,
   mapFixture,
   mapInvitation,
   mapMatch,
   mapMatchEvent,
   mapMatchStatistics,
+  mapOrganizer,
+  mapPaymentRecord,
   mapPlayer,
   mapRegistration,
+  mapRegistrationContext,
   mapRegistrationStats,
+  mapRevenueReport,
   mapSiteContent,
   mapSlotInfo,
   mapTeam,
@@ -173,6 +185,37 @@ export const subscribeToInvitations = (onData: (rows: Invitation[]) => void, onE
     'invitations',
     mapInvitation,
     { order: { column: 'created_at', ascending: false }, limit: 200 },
+    onData,
+    onError,
+  );
+
+export const subscribeToAreas = (onData: (rows: Area[]) => void, onError?: (error: Error) => void) =>
+  subscribeRows('areas', mapArea, { order: { column: 'name', ascending: true } }, onData, onError);
+
+export const subscribeToOrganizers = (onData: (rows: Organizer[]) => void, onError?: (error: Error) => void) =>
+  subscribeRows('organizers', mapOrganizer, { order: { column: 'name', ascending: true }, limit: 200 }, onData, onError);
+
+export const subscribeToAllPaymentRecords = (
+  onData: (rows: PaymentRecord[]) => void,
+  onError?: (error: Error) => void,
+) =>
+  subscribeRows(
+    'registration_payments',
+    mapPaymentRecord,
+    { order: { column: 'created_at', ascending: false }, limit: 1000 },
+    onData,
+    onError,
+  );
+
+export const subscribeToTournamentPaymentRecords = (
+  tournamentId: string,
+  onData: (rows: PaymentRecord[]) => void,
+  onError?: (error: Error) => void,
+) =>
+  subscribeRows(
+    'registration_payments',
+    mapPaymentRecord,
+    { filters: { tournament_id: tournamentId }, order: { column: 'created_at', ascending: false }, limit: 500 },
     onData,
     onError,
   );
@@ -458,6 +501,8 @@ export interface TournamentInput {
   maxParticipants: number;
   registrationOpen: boolean;
   registrationDeadline: string;
+  areaId?: string;
+  organizerId?: string;
 }
 
 export async function createTournament(input: TournamentInput, actorUid: string): Promise<string> {
@@ -478,6 +523,8 @@ export async function createTournament(input: TournamentInput, actorUid: string)
       max_participants: input.maxParticipants,
       registration_open: input.registrationOpen,
       registration_deadline: input.registrationDeadline ? new Date(input.registrationDeadline).toISOString() : null,
+      area_id: input.areaId || null,
+      organizer_id: input.organizerId || null,
       created_by: actorUid,
     })
     .select('id')
@@ -503,6 +550,8 @@ export async function updateTournament(id: string, patch: Partial<TournamentInpu
   if (patch.registrationDeadline !== undefined) {
     row.registration_deadline = patch.registrationDeadline ? new Date(patch.registrationDeadline).toISOString() : null;
   }
+  if (patch.areaId !== undefined) row.area_id = patch.areaId || null;
+  if (patch.organizerId !== undefined) row.organizer_id = patch.organizerId || null;
 
   const { error } = await supabase.from('tournaments').update(row).eq('id', id);
   if (error) throw new Error(toFriendlyError(error));
@@ -514,32 +563,41 @@ export async function updateTournament(id: string, patch: Partial<TournamentInpu
 
 export const PAYMENT_SCREENSHOT_BUCKET = 'payment-screenshots';
 
-export interface CreateRegistrationInput {
+export interface CreateGuestRegistrationInput {
   tournamentId: string;
-  teamName: string;
-  captainName: string;
+  playerName: string;
   phone: string;
-  email: string;
-  teamMembers: string;
+  teamName: string;
   gameId: string;
+  playerDetails: string;
   paymentMethod: PaymentMethod;
-  paymentNumber: string;
-  transactionId: string;
-  amount: number;
-  screenshotPath: string;
-}
-
-export interface ResubmitPaymentInput {
-  registrationId: string;
-  paymentMethod: PaymentMethod;
-  paymentNumber: string;
   transactionId: string;
   screenshotPath: string;
 }
 
-export async function uploadPaymentScreenshot(file: File, userId: string): Promise<string> {
-  const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
-  const path = `${userId}/${Date.now()}-${crypto.randomUUID()}.${extension}`;
+export interface ResubmitGuestPaymentInput {
+  registrationCode: string;
+  phone: string;
+  paymentMethod: PaymentMethod;
+  transactionId: string;
+  screenshotPath: string;
+}
+
+export type LookupRegistrationResult = Registration & {
+  tournamentName: string;
+  areaName: string;
+  organizerName: string;
+};
+
+/**
+ * Guest screenshots are private. The path shape is validated by both the
+ * storage RLS policy and the registration RPC so a browser cannot forge a
+ * link to another tournament's proof.
+ */
+export async function uploadPaymentScreenshot(file: File, tournamentId: string): Promise<string> {
+  const extension = (file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg').slice(0, 5);
+  const guestToken = crypto.randomUUID().replace(/-/g, '');
+  const path = `guests/${guestToken}/${tournamentId}/${crypto.randomUUID()}.${extension}`;
   const { error } = await getSupabase()
     .storage.from(PAYMENT_SCREENSHOT_BUCKET)
     .upload(path, file, { contentType: file.type, cacheControl: '3600', upsert: false });
@@ -555,30 +613,23 @@ export async function getPaymentScreenshotUrl(path: string, expiresIn = 3600): P
   return data.signedUrl;
 }
 
-export async function createRegistration(input: CreateRegistrationInput): Promise<Registration> {
-  const { data, error } = await getSupabase().rpc('create_registration', {
+export async function getRegistrationContext(tournamentId: string): Promise<RegistrationContext> {
+  const { data, error } = await getSupabase().rpc('get_registration_context', {
+    p_tournament_id: tournamentId,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  return mapRegistrationContext(data as Row);
+}
+
+export async function createGuestRegistration(input: CreateGuestRegistrationInput): Promise<Registration> {
+  const { data, error } = await getSupabase().rpc('create_guest_registration', {
     p_tournament_id: input.tournamentId,
-    p_team_name: input.teamName,
-    p_captain_name: input.captainName,
+    p_player_name: input.playerName,
     p_phone: input.phone,
-    p_email: input.email,
-    p_team_members: input.teamMembers,
+    p_team_name: input.teamName,
     p_game_id: input.gameId,
+    p_player_details: input.playerDetails,
     p_payment_method: input.paymentMethod,
-    p_payment_number: input.paymentNumber,
-    p_transaction_id: input.transactionId,
-    p_amount: input.amount,
-    p_screenshot_path: input.screenshotPath,
-  });
-  if (error) throw new Error(toFriendlyError(error));
-  return mapRegistration(data as Row);
-}
-
-export async function resubmitRegistrationPayment(input: ResubmitPaymentInput): Promise<Registration> {
-  const { data, error } = await getSupabase().rpc('resubmit_registration_payment', {
-    p_registration_id: input.registrationId,
-    p_payment_method: input.paymentMethod,
-    p_payment_number: input.paymentNumber,
     p_transaction_id: input.transactionId,
     p_screenshot_path: input.screenshotPath,
   });
@@ -586,12 +637,40 @@ export async function resubmitRegistrationPayment(input: ResubmitPaymentInput): 
   return mapRegistration(data as Row);
 }
 
-export async function verifyRegistrationPayment(
+export async function lookupRegistration(code: string, phone: string): Promise<LookupRegistrationResult> {
+  const { data, error } = await getSupabase().rpc('lookup_registration', {
+    p_code: code,
+    p_phone: phone,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  const row = data as Row;
+  return {
+    ...mapRegistration(row),
+    tournamentName: String(row.tournamentName ?? row.tournament_name ?? ''),
+    areaName: String(row.areaName ?? row.area_name ?? ''),
+    organizerName: String(row.organizerName ?? row.organizer_name ?? ''),
+  };
+}
+
+export async function resubmitGuestPayment(input: ResubmitGuestPaymentInput): Promise<Registration> {
+  const { data, error } = await getSupabase().rpc('resubmit_guest_payment', {
+    p_code: input.registrationCode,
+    p_phone: input.phone,
+    p_payment_method: input.paymentMethod,
+    p_transaction_id: input.transactionId,
+    p_screenshot_path: input.screenshotPath,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  return mapRegistration(data as Row);
+}
+
+/** One-step, scoped verification: approves the payment and confirms the entry. */
+export async function verifyAndConfirmPayment(
   registrationId: string,
   version: number,
   note?: string,
 ): Promise<Registration> {
-  const { data, error } = await getSupabase().rpc('verify_registration_payment', {
+  const { data, error } = await getSupabase().rpc('verify_and_confirm_payment', {
     p_registration_id: registrationId,
     p_expected_version: version,
     p_note: note ?? null,
@@ -600,35 +679,26 @@ export async function verifyRegistrationPayment(
   return mapRegistration(data as Row);
 }
 
-export async function failRegistrationPayment(
+export async function rejectPayment(
   registrationId: string,
   version: number,
-  note?: string,
+  reason?: string,
 ): Promise<Registration> {
-  const { data, error } = await getSupabase().rpc('fail_registration_payment', {
+  const { data, error } = await getSupabase().rpc('reject_payment', {
     p_registration_id: registrationId,
     p_expected_version: version,
-    p_note: note ?? null,
+    p_reason: reason ?? null,
   });
   if (error) throw new Error(toFriendlyError(error));
   return mapRegistration(data as Row);
 }
 
-export async function approveRegistration(registrationId: string, version: number): Promise<Registration> {
-  const { data, error } = await getSupabase().rpc('approve_registration', {
-    p_registration_id: registrationId,
-    p_expected_version: version,
-  });
-  if (error) throw new Error(toFriendlyError(error));
-  return mapRegistration(data as Row);
-}
-
-export async function rejectRegistration(
+export async function rejectRegistrationScoped(
   registrationId: string,
   version: number,
   reason: string,
 ): Promise<Registration> {
-  const { data, error } = await getSupabase().rpc('reject_registration', {
+  const { data, error } = await getSupabase().rpc('reject_registration_scoped', {
     p_registration_id: registrationId,
     p_expected_version: version,
     p_reason: reason,
@@ -658,6 +728,160 @@ export async function getRegistrationStats(): Promise<RegistrationStats> {
   const { data, error } = await getSupabase().rpc('get_registration_stats');
   if (error) throw new Error(toFriendlyError(error));
   return mapRegistrationStats(data as Row);
+}
+
+export async function getRevenueReport(areaId?: string, tournamentId?: string): Promise<RevenueReport> {
+  const { data, error } = await getSupabase().rpc('get_revenue_report', {
+    p_area_id: areaId ?? null,
+    p_tournament_id: tournamentId ?? null,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  return mapRevenueReport(data as Row);
+}
+
+// ---------------------------------------------------------------------------
+// Areas and organizers (Super Admin only)
+// ---------------------------------------------------------------------------
+
+export interface AreaInput {
+  name: string;
+  description: string;
+  city: string;
+  isActive: boolean;
+}
+
+export interface OrganizerInput {
+  areaId: string;
+  name: string;
+  phone: string;
+  email: string;
+  bkashNumber: string;
+  nagadNumber: string;
+  rocketNumber: string;
+  bankDetails: string;
+  gatewayProvider: GatewayProvider;
+  gatewayMode: GatewayMode;
+  gatewayStoreId: string;
+  /** A secret reference name, never the secret itself. */
+  gatewaySecretRef: string;
+  paymentEditable: boolean;
+  linkEmail?: string;
+  isActive?: boolean;
+}
+
+async function callRpc<T>(name: string, params: Row, mapper: (row: Row) => T): Promise<T> {
+  const { data, error } = await getSupabase().rpc(name, params);
+  if (error) throw new Error(toFriendlyError(error));
+  return mapper(data as Row);
+}
+
+export function createArea(input: AreaInput): Promise<Area> {
+  return callRpc(
+    'create_area',
+    {
+      p_name: input.name,
+      p_description: input.description,
+      p_city: input.city,
+      p_is_active: input.isActive,
+    },
+    mapArea,
+  );
+}
+
+export function updateArea(id: string, input: AreaInput): Promise<Area> {
+  return callRpc(
+    'update_area',
+    {
+      p_area_id: id,
+      p_name: input.name,
+      p_description: input.description,
+      p_city: input.city,
+      p_is_active: input.isActive,
+    },
+    mapArea,
+  );
+}
+
+export async function deleteArea(id: string): Promise<void> {
+  const { error } = await getSupabase().rpc('delete_area', { p_area_id: id });
+  if (error) throw new Error(toFriendlyError(error));
+}
+
+function organizerParams(input: OrganizerInput, id?: string): Row {
+  return {
+    ...(id ? { p_organizer_id: id } : {}),
+    p_area_id: input.areaId,
+    p_name: input.name,
+    p_phone: input.phone,
+    p_email: input.email,
+    p_bkash_number: input.bkashNumber,
+    p_nagad_number: input.nagadNumber,
+    p_rocket_number: input.rocketNumber,
+    p_bank_details: input.bankDetails,
+    p_gateway_provider: input.gatewayProvider,
+    p_gateway_mode: input.gatewayMode,
+    p_gateway_store_id: input.gatewayStoreId,
+    p_gateway_secret_ref: input.gatewaySecretRef,
+    p_payment_editable: input.paymentEditable,
+    ...(id ? { p_is_active: input.isActive ?? true, p_link_email: input.linkEmail ?? '' } : {}),
+    ...(!id ? { p_link_email: input.linkEmail ?? '' } : {}),
+  };
+}
+
+export function createOrganizer(input: OrganizerInput): Promise<Organizer> {
+  return callRpc('create_organizer', organizerParams(input), mapOrganizer);
+}
+
+export function updateOrganizer(id: string, input: OrganizerInput): Promise<Organizer> {
+  return callRpc('update_organizer', organizerParams(input, id), mapOrganizer);
+}
+
+export async function deleteOrganizer(id: string): Promise<void> {
+  const { error } = await getSupabase().rpc('delete_organizer', { p_organizer_id: id });
+  if (error) throw new Error(toFriendlyError(error));
+}
+
+export async function assignTournamentOrganizer(
+  tournamentId: string,
+  areaId: string,
+  organizerId: string,
+): Promise<void> {
+  const { error } = await getSupabase().rpc('assign_tournament_organizer', {
+    p_tournament_id: tournamentId,
+    p_area_id: areaId,
+    p_organizer_id: organizerId,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+}
+
+export interface OrganizerPaymentInput {
+  bkashNumber: string;
+  nagadNumber: string;
+  rocketNumber: string;
+  bankDetails: string;
+  /** Super Admin only; organizer edits cannot change gateway configuration. */
+  gatewayProvider?: GatewayProvider;
+  gatewayMode?: GatewayMode;
+  gatewayStoreId?: string;
+  gatewaySecretRef?: string;
+}
+
+export function updateOrganizerPaymentInfo(id: string, input: OrganizerPaymentInput): Promise<Organizer> {
+  return callRpc(
+    'update_organizer_payment_info',
+    {
+      p_organizer_id: id,
+      p_bkash_number: input.bkashNumber,
+      p_nagad_number: input.nagadNumber,
+      p_rocket_number: input.rocketNumber,
+      p_bank_details: input.bankDetails,
+      p_gateway_provider: input.gatewayProvider ?? null,
+      p_gateway_mode: input.gatewayMode ?? null,
+      p_gateway_store_id: input.gatewayStoreId ?? null,
+      p_gateway_secret_ref: input.gatewaySecretRef ?? null,
+    },
+    mapOrganizer,
+  );
 }
 
 export interface FixtureInput {

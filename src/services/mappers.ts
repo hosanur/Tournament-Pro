@@ -1,6 +1,7 @@
 import type {
   Announcement,
   AppUser,
+  Area,
   AuditLog,
   Fixture,
   Invitation,
@@ -9,9 +10,14 @@ import type {
   MatchEventType,
   MatchPeriod,
   MatchStatistics,
+  Organizer,
+  PaymentRecord,
+  PaymentStatus,
   Player,
   Registration,
+  RegistrationContext,
   RegistrationStats,
+  RevenueReport,
   SiteContent,
   SlotInfo,
   Team,
@@ -41,6 +47,19 @@ function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 }
 
+function registrationStatusLabel(status: Registration['status']): string {
+  if (status === 'confirmed') return 'Approved';
+  if (status === 'rejected') return 'Rejected';
+  if (status === 'cancelled') return 'Cancelled';
+  return 'Pending';
+}
+
+function paymentStatusLabel(status: PaymentStatus): string {
+  if (status === 'paid') return 'Approved';
+  if (status === 'failed') return 'Rejected';
+  return 'Pending';
+}
+
 export function mapUser(row: Row): AppUser {
   return {
     uid: String(row.uid),
@@ -50,6 +69,7 @@ export function mapUser(row: Row): AppUser {
     role: row.role as AppUser['role'],
     status: row.status as AppUser['status'],
     ...(row.account_type ? { accountType: row.account_type as AppUser['accountType'] } : {}),
+    ...(row.organizer_id ?? row.organizerId ? { organizerId: String(row.organizer_id ?? row.organizerId) } : {}),
     permissionOverrides: (row.permission_overrides ?? {}) as AppUser['permissionOverrides'],
     tournamentIds: strings(row.tournament_ids),
     createdAt: date(row.created_at),
@@ -94,6 +114,8 @@ export function mapTournament(row: Row): Tournament {
     maxParticipants: Number(row.max_participants ?? 0),
     registrationOpen: row.registration_open === true,
     ...(row.registration_deadline ? { registrationDeadline: optionalDate(row.registration_deadline) } : {}),
+    ...(row.area_id ?? row.areaId ? { areaId: String(row.area_id ?? row.areaId) } : {}),
+    ...(row.organizer_id ?? row.organizerId ? { organizerId: String(row.organizer_id ?? row.organizerId) } : {}),
     createdBy: String(row.created_by ?? ''),
     createdAt: date(row.created_at),
     updatedAt: date(row.updated_at),
@@ -249,14 +271,25 @@ export function mapAuditLog(row: Row): AuditLog {
 }
 
 export function mapRegistration(row: Row): Registration {
+  const phone = String(row.phone ?? '');
+  const status = (row.status ?? 'pending') as Registration['status'];
+  const paymentStatus = (row.paymentStatus ?? row.payment_status ?? 'pending') as Registration['paymentStatus'];
+  const captainName = String(row.captainName ?? row.captain_name ?? '');
+
   return {
     id: String(row.id),
     registrationCode: String(row.registrationCode ?? row.registration_code ?? ''),
     tournamentId: String(row.tournamentId ?? row.tournament_id ?? ''),
-    userId: String(row.userId ?? row.user_id ?? ''),
+    userId: nullableString(row.userId ?? row.user_id),
+    isGuest: Boolean(row.isGuest ?? row.is_guest ?? false),
+    playerName: String(row.playerName ?? row.player_name ?? captainName),
+    playerDetails: String(row.playerDetails ?? row.player_details ?? row.teamMembers ?? row.team_members ?? ''),
+    ...(row.areaId ?? row.area_id ? { areaId: String(row.areaId ?? row.area_id) } : {}),
+    ...(row.organizerId ?? row.organizer_id ? { organizerId: String(row.organizerId ?? row.organizer_id) } : {}),
     teamName: String(row.teamName ?? row.team_name ?? ''),
-    captainName: String(row.captainName ?? row.captain_name ?? ''),
-    phone: String(row.phone ?? ''),
+    captainName,
+    phone,
+    phoneDigits: String(row.phoneDigits ?? row.phone_digits ?? phone.replace(/\D/g, '')),
     email: String(row.email ?? ''),
     teamMembers: String(row.teamMembers ?? row.team_members ?? ''),
     gameId: String(row.gameId ?? row.game_id ?? ''),
@@ -265,12 +298,17 @@ export function mapRegistration(row: Row): Registration {
     transactionId: String(row.transactionId ?? row.transaction_id ?? ''),
     screenshotPath: nullableString(row.screenshotPath ?? row.screenshot_path),
     amount: Number(row.amount ?? 0),
-    status: (row.status ?? 'pending') as Registration['status'],
-    paymentStatus: (row.paymentStatus ?? row.payment_status ?? 'pending') as Registration['paymentStatus'],
+    status,
+    statusLabel: String(row.statusLabel ?? row.status_label ?? registrationStatusLabel(status)),
+    paymentStatus,
+    paymentStatusLabel: String(
+      row.paymentStatusLabel ?? row.payment_status_label ?? paymentStatusLabel(paymentStatus),
+    ),
     ...(row.paymentVerifiedAt ?? row.payment_verified_at
       ? { paymentVerifiedAt: optionalDate(row.paymentVerifiedAt ?? row.payment_verified_at) }
       : {}),
     ...(row.reviewedAt ?? row.reviewed_at ? { reviewedAt: optionalDate(row.reviewedAt ?? row.reviewed_at) } : {}),
+    ...(row.reviewedBy ?? row.reviewed_by ? { reviewedBy: String(row.reviewedBy ?? row.reviewed_by) } : {}),
     ...(row.rejectionReason ?? row.rejection_reason
       ? { rejectionReason: String(row.rejectionReason ?? row.rejection_reason) }
       : {}),
@@ -318,6 +356,130 @@ export function mapRegistrationStats(row: Row): RegistrationStats {
         tournamentName: String(tournament.tournamentName ?? tournament.tournament_name ?? ''),
         registrations: Number(tournament.registrations ?? 0),
         confirmed: Number(tournament.confirmed ?? 0),
+        revenue: Number(tournament.revenue ?? 0),
+      };
+    }),
+  };
+}
+
+export function mapArea(row: Row): Area {
+  return {
+    id: String(row.id),
+    name: String(row.name ?? ''),
+    slug: String(row.slug ?? ''),
+    description: String(row.description ?? ''),
+    city: String(row.city ?? ''),
+    isActive: row.is_active !== false,
+    createdAt: date(row.created_at),
+    updatedAt: date(row.updated_at),
+  };
+}
+
+export function mapOrganizer(row: Row): Organizer {
+  return {
+    id: String(row.id),
+    areaId: String(row.area_id ?? ''),
+    ...(row.areaName ?? row.area_name ? { areaName: String(row.areaName ?? row.area_name) } : {}),
+    name: String(row.name ?? ''),
+    phone: String(row.phone ?? ''),
+    email: String(row.email ?? ''),
+    bkashNumber: String(row.bkash_number ?? ''),
+    nagadNumber: String(row.nagad_number ?? ''),
+    rocketNumber: String(row.rocket_number ?? ''),
+    bankDetails: String(row.bank_details ?? ''),
+    gatewayProvider: (row.gateway_provider ?? 'none') as Organizer['gatewayProvider'],
+    gatewayMode: (row.gateway_mode ?? 'disabled') as Organizer['gatewayMode'],
+    gatewayStoreId: String(row.gateway_store_id ?? ''),
+    gatewaySecretRef: String(row.gateway_secret_ref ?? ''),
+    paymentEditable: row.payment_editable === true,
+    isActive: row.is_active !== false,
+    ...(row.linkedUserId ?? row.linked_user_id ? { linkedUserId: String(row.linkedUserId ?? row.linked_user_id) } : {}),
+    ...(row.created_by ? { createdBy: String(row.created_by) } : {}),
+    createdAt: date(row.created_at),
+    updatedAt: date(row.updated_at),
+  };
+}
+
+export function mapPaymentRecord(row: Row): PaymentRecord {
+  const registrationId = row.registrationId ?? row.registration_id;
+  const tournamentId = row.tournamentId ?? row.tournament_id;
+  const createdAt = row.createdAt ?? row.created_at;
+  const updatedAt = row.updatedAt ?? row.updated_at;
+
+  return {
+    id: String(row.id),
+    registrationId: String(registrationId ?? ''),
+    tournamentId: String(tournamentId ?? ''),
+    ...(row.organizerId ?? row.organizer_id ? { organizerId: String(row.organizerId ?? row.organizer_id) } : {}),
+    attempt: Number(row.attempt ?? 1),
+    paymentMethod: (row.paymentMethod ?? row.payment_method) as PaymentRecord['paymentMethod'],
+    paymentNumber: String(row.paymentNumber ?? row.payment_number ?? ''),
+    transactionId: String(row.transactionId ?? row.transaction_id ?? ''),
+    screenshotPath: String(row.screenshotPath ?? row.screenshot_path ?? ''),
+    amount: Number(row.amount ?? 0),
+    status: (row.status ?? 'pending') as PaymentRecord['status'],
+    ...(row.reviewNote ?? row.review_note ? { reviewNote: String(row.reviewNote ?? row.review_note) } : {}),
+    ...(row.submittedBy ?? row.submitted_by ? { submittedBy: String(row.submittedBy ?? row.submitted_by) } : {}),
+    ...(row.reviewedBy ?? row.reviewed_by ? { reviewedBy: String(row.reviewedBy ?? row.reviewed_by) } : {}),
+    ...(row.reviewedAt ?? row.reviewed_at ? { reviewedAt: optionalDate(row.reviewedAt ?? row.reviewed_at) } : {}),
+    createdAt: date(createdAt),
+    updatedAt: date(updatedAt),
+  };
+}
+
+export function mapRegistrationContext(row: Row): RegistrationContext {
+  const slot = mapSlotInfo(row);
+  const paymentNumbers = (row.paymentNumbers ?? row.payment_numbers ?? {}) as Row;
+  const gateway = (row.gateway ?? {}) as Row;
+
+  return {
+    ...slot,
+    tournamentName: String(row.tournamentName ?? row.tournament_name ?? ''),
+    location: String(row.location ?? ''),
+    format: String(row.format ?? ''),
+    ...(row.areaId ?? row.area_id ? { areaId: String(row.areaId ?? row.area_id) } : {}),
+    areaName: String(row.areaName ?? row.area_name ?? 'Area TBA'),
+    ...(row.organizerId ?? row.organizer_id ? { organizerId: String(row.organizerId ?? row.organizer_id) } : {}),
+    organizerName: String(row.organizerName ?? row.organizer_name ?? 'Organizer not assigned'),
+    organizerPhone: String(row.organizerPhone ?? row.organizer_phone ?? ''),
+    paymentNumbers: Object.fromEntries(
+      Object.entries(paymentNumbers).filter(([, value]) => typeof value === 'string' && value.length > 0),
+    ) as RegistrationContext['paymentNumbers'],
+    hasPaymentConfig: Boolean(row.hasPaymentConfig ?? row.has_payment_config ?? false),
+    gateway: {
+      provider: (gateway.provider ?? 'none') as RegistrationContext['gateway']['provider'],
+      mode: (gateway.mode ?? 'disabled') as RegistrationContext['gateway']['mode'],
+      ...(gateway.storeId ?? gateway.store_id ? { storeId: String(gateway.storeId ?? gateway.store_id) } : {}),
+      enabled: gateway.enabled === true,
+    },
+    instructions: String(row.instructions ?? ''),
+  };
+}
+
+export function mapRevenueReport(row: Row): RevenueReport {
+  const rawAreas = row.byArea ?? row.by_area;
+  const rawTournaments = row.byTournament ?? row.by_tournament;
+  const areaRows: unknown[] = Array.isArray(rawAreas) ? rawAreas : [];
+  const tournamentRows: unknown[] = Array.isArray(rawTournaments) ? rawTournaments : [];
+
+  return {
+    approvedPayments: Number(row.approvedPayments ?? row.approved_payments ?? 0),
+    approvedRevenue: Number(row.approvedRevenue ?? row.approved_revenue ?? 0),
+    byArea: areaRows.map((item) => {
+      const area = item as Row;
+      return {
+        ...(area.areaId ?? area.area_id ? { areaId: String(area.areaId ?? area.area_id) } : {}),
+        areaName: String(area.areaName ?? area.area_name ?? 'Unassigned area'),
+        payments: Number(area.payments ?? 0),
+        revenue: Number(area.revenue ?? 0),
+      };
+    }),
+    byTournament: tournamentRows.map((item) => {
+      const tournament = item as Row;
+      return {
+        tournamentId: String(tournament.tournamentId ?? tournament.tournament_id ?? ''),
+        tournamentName: String(tournament.tournamentName ?? tournament.tournament_name ?? ''),
+        payments: Number(tournament.payments ?? 0),
         revenue: Number(tournament.revenue ?? 0),
       };
     }),

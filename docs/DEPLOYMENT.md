@@ -118,9 +118,12 @@ Also confirm **Authentication → Providers → Email** is enabled. Invite-only 
 
 ## First-deploy checklist
 
-- Open `/`, `/live`, `/tournaments` and `/admin` directly—no 404 on refresh.
+- Open `/`, `/register`, `/status`, `/live`, `/tournaments` and `/admin` directly—no 404 on refresh.
 - Sign in with an invited staff account. Change the seeded admin password before going public.
 - Create an invitation and confirm the link uses the live `VITE_PUBLIC_APP_URL`.
+- Apply migrations through `0015_organizer_scope_hardening.sql` before enabling registration. Configure real organiser payment numbers in **Admin → Organizers** and assign each tournament an organiser.
+- Verify the full guest path without signing in: submit a test registration, copy the Registration ID, look it up at `/status`, approve it in **Admin → Payment ledger**, then refresh `/status` and confirm the status changes.
+- Check **Admin → Organizer desk**, **Admin → Areas**, **Admin → Organizers**, **Admin → Payments** and **Admin → Revenue** for the signed-in role.
 - Verify public tournaments, teams, logos, fixtures, live scores and event timelines without signing in.
 - Check the browser console for errors.
 

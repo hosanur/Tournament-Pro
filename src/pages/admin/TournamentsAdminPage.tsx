@@ -1,18 +1,30 @@
-import { useState, type FormEvent } from 'react';
-import { CalendarClock, CalendarDays, Coins, MapPin, Plus, Trash2, UsersRound } from 'lucide-react';
+import { useMemo, useState, type FormEvent } from 'react';
+import {
+  Building2,
+  CalendarClock,
+  CalendarDays,
+  Coins,
+  MapPin,
+  Plus,
+  Trash2,
+  UserRound,
+  UsersRound,
+} from 'lucide-react';
 import { PageHeader } from '@/components/ui/common';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/ui/Feedback';
 import { ConfirmDialog, Modal } from '@/components/ui/Modal';
 import { PermissionGate } from '@/components/auth/RouteGuards';
+import { TournamentStatusBadge } from '@/components/domain/RoleBadge';
 import { toFriendlyError } from '@/lib/errors';
 import { formatDate, formatMoney, toDate } from '@/lib/format';
 import {
+  assignTournamentOrganizer,
   createTournament,
   deleteTournament,
   updateTournament,
   type TournamentInput,
 } from '@/services/database-service';
-import { useAllTournaments } from '@/hooks/useDomainData';
+import { useAllTournaments, useAreas, useOrganizers } from '@/hooks/useDomainData';
 import { useAuth } from '@/store/AuthProvider';
 import { useToast } from '@/store/ToastProvider';
 import type { Tournament, TournamentStatus, Visibility } from '@/types';
@@ -30,6 +42,8 @@ const emptyInput: TournamentInput = {
   maxParticipants: 0,
   registrationOpen: false,
   registrationDeadline: '',
+  areaId: '',
+  organizerId: '',
 };
 
 function toDateTimeInput(value: Tournament['registrationDeadline']): string {
@@ -53,20 +67,32 @@ function toInput(tournament: Tournament): TournamentInput {
     maxParticipants: tournament.maxParticipants,
     registrationOpen: tournament.registrationOpen,
     registrationDeadline: toDateTimeInput(tournament.registrationDeadline),
+    areaId: tournament.areaId ?? '',
+    organizerId: tournament.organizerId ?? '',
   };
 }
 
 export function TournamentsAdminPage() {
   const { data: tournaments, loading, error } = useAllTournaments();
-  const { profile } = useAuth();
+  const { data: areas } = useAreas();
+  const { data: organizers } = useOrganizers();
+  const { profile, can } = useAuth();
   const { notify } = useToast();
 
+  const canAssign = can('organizers.manage');
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [input, setInput] = useState<TournamentInput>(emptyInput);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Tournament | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const areaNames = useMemo(() => new Map(areas.map((area) => [area.id, area.name])), [areas]);
+  const organizerNames = useMemo(() => new Map(organizers.map((organizer) => [organizer.id, organizer.name])), [organizers]);
+  const areaOrganizers = useMemo(
+    () => organizers.filter((organizer) => organizer.areaId === input.areaId || organizer.id === input.organizerId),
+    [organizers, input.areaId, input.organizerId],
+  );
 
   const openCreate = () => {
     setEditingId(null);
@@ -84,13 +110,21 @@ export function TournamentsAdminPage() {
     event.preventDefault();
     setSaving(true);
     try {
-      const payload: TournamentInput = {
-        ...input,
+      const { areaId, organizerId, ...base } = input;
+      const dates = {
         startDate: input.startDate || new Date().toISOString().slice(0, 10),
         endDate: input.endDate || input.startDate || new Date().toISOString().slice(0, 10),
       };
+      const payload: TournamentInput = canAssign
+        ? { ...base, ...dates, areaId, organizerId }
+        : { ...base, ...dates };
+
       if (editingId) {
+        const original = tournaments.find((item) => item.id === editingId);
         await updateTournament(editingId, payload);
+        if (canAssign && areaId && organizerId && (original?.areaId !== areaId || original?.organizerId !== organizerId)) {
+          await assignTournamentOrganizer(editingId, areaId, organizerId);
+        }
         notify('Tournament updated.', 'success');
       } else {
         await createTournament(payload, profile?.uid ?? 'unknown');
@@ -123,7 +157,7 @@ export function TournamentsAdminPage() {
       <PageHeader
         eyebrow="Competition"
         title="Tournaments"
-        description="Create events, set visibility and publish them to the public site."
+        description="Create events, assign an area and organiser, set fees, and publish them to the public site."
         actions={
           <PermissionGate permission="tournaments.create">
             <button type="button" className="btn btn-primary" onClick={openCreate}><Plus size={17} /> New tournament</button>
@@ -142,15 +176,32 @@ export function TournamentsAdminPage() {
           <div className="table-wrap">
             <table className="table">
               <thead>
-                <tr><th>Tournament</th><th>Status</th><th>Entry / slots</th><th>Dates</th><th>Visibility</th><th aria-label="Actions" /></tr>
+                <tr>
+                  <th>Tournament</th>
+                  <th>Area / organiser</th>
+                  <th>Status</th>
+                  <th>Entry / slots</th>
+                  <th>Dates</th>
+                  <th>Visibility</th>
+                  <th aria-label="Actions" />
+                </tr>
               </thead>
               <tbody>
                 {tournaments.map((tournament) => (
                   <tr key={tournament.id}>
                     <td>
                       <strong style={{ fontSize: '0.9rem' }}>{tournament.name}</strong>
-                      <span className="row faint" style={{ fontSize: '0.76rem', marginTop: 4 }}><MapPin size={12} /> {tournament.location || 'Venue TBA'}</span>
+                      <span className="row faint" style={{ fontSize: '0.76rem', marginTop: 4 }}>
+                        <MapPin size={12} /> {tournament.location || 'Venue TBA'}
+                      </span>
                     </td>
+                    <td>
+                      <strong style={{ fontSize: '0.84rem' }}>{tournament.areaId ? areaNames.get(tournament.areaId) ?? 'Area' : '—'}</strong>
+                      <span className="faint" style={{ display: 'block', fontSize: '0.74rem', marginTop: 3 }}>
+                        {tournament.organizerId ? organizerNames.get(tournament.organizerId) ?? 'Organizer' : 'Organizer not assigned'}
+                      </span>
+                    </td>
+                    <td><TournamentStatusBadge status={tournament.status} /></td>
                     <td>
                       <strong>{formatMoney(tournament.entryFee)}</strong>
                       <span className="faint" style={{ display: 'block', fontSize: '0.74rem', marginTop: 3 }}>
@@ -217,6 +268,45 @@ export function TournamentsAdminPage() {
               <input id="t-format" className="input" value={input.format} onChange={(event) => setInput({ ...input, format: event.target.value })} />
             </div>
           </div>
+
+          <PermissionGate permission="organizers.manage">
+            <div className="divider" />
+            <div className="grid-2">
+              <div className="field">
+                <label htmlFor="t-area"><Building2 size={14} /> Area</label>
+                <select
+                  id="t-area"
+                  className="select"
+                  value={input.areaId ?? ''}
+                  onChange={(event) => setInput({ ...input, areaId: event.target.value, organizerId: '' })}
+                  required
+                >
+                  <option value="">Select an area…</option>
+                  {areas.filter((area) => area.isActive || area.id === input.areaId).map((area) => (
+                    <option key={area.id} value={area.id}>{area.name}{area.city ? ` · ${area.city}` : ''}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="t-organizer"><UserRound size={14} /> Organizer</label>
+                <select
+                  id="t-organizer"
+                  className="select"
+                  value={input.organizerId ?? ''}
+                  onChange={(event) => setInput({ ...input, organizerId: event.target.value })}
+                  required
+                >
+                  <option value="">Select an organizer…</option>
+                  {areaOrganizers.map((organizer) => (
+                    <option key={organizer.id} value={organizer.id}>{organizer.name}{organizer.phone ? ` · ${organizer.phone}` : ''}</option>
+                  ))}
+                </select>
+                <span className="field-hint">The organiser’s payment numbers are shown to guests for this tournament only.</span>
+              </div>
+            </div>
+          </PermissionGate>
+
+          <div className="divider" />
           <div className="grid-2">
             <div className="field">
               <label htmlFor="t-start">Start date</label>

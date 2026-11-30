@@ -20,12 +20,11 @@ import { toFriendlyError } from '@/lib/errors';
 import { downloadRegistrationsCsv } from '@/lib/exports';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import {
-  approveRegistration,
-  failRegistrationPayment,
   getPaymentScreenshotUrl,
   getRegistrationStats,
-  rejectRegistration,
-  verifyRegistrationPayment,
+  rejectPayment,
+  rejectRegistrationScoped,
+  verifyAndConfirmPayment,
 } from '@/services/database-service';
 import { useToast } from '@/store/ToastProvider';
 import type { Registration, RegistrationStats } from '@/types';
@@ -92,6 +91,7 @@ export function RegistrationsAdminPage() {
       return [
         registration.registrationCode,
         registration.teamName,
+        registration.playerName,
         registration.captainName,
         registration.phone,
         registration.email,
@@ -131,7 +131,7 @@ export function RegistrationsAdminPage() {
       <PageHeader
         eyebrow="Competition operations"
         title="Registrations"
-        description="Verify manual transfers by TrxID and screenshot, then approve confirmed slots."
+        description="Verify manual transfers by TrxID and screenshot. One authorised verification confirms the slot."
         actions={
           <PermissionGate permission="registrations.manage">
             <button
@@ -202,7 +202,7 @@ export function RegistrationsAdminPage() {
                         {registration.registrationCode}
                       </span>
                       <span className="muted" style={{ display: 'block', fontSize: '0.76rem' }}>
-                        {registration.captainName} · {registration.gameId}
+                        {registration.playerName} · {registration.gameId}{registration.isGuest ? ' · Guest' : ''}
                       </span>
                       <span className="muted" style={{ display: 'block', fontSize: '0.76rem' }}>
                         {registration.phone} · {registration.email}
@@ -234,26 +234,27 @@ export function RegistrationsAdminPage() {
                                 type="button"
                                 className="btn btn-success btn-sm"
                                 disabled={busyId === registration.id}
-                                onClick={() => void runAction(registration, () => verifyRegistrationPayment(registration.id, registration.version), 'Payment verified. Approve the registration next.')}
+                                onClick={() => void runAction(
+                                  registration,
+                                  () => verifyAndConfirmPayment(registration.id, registration.version),
+                                  'Payment verified and registration approved.',
+                                )}
                               >
-                                <CheckCircle2 size={14} /> Verify
+                                <BadgeCheck size={14} /> Verify & approve
                               </button>
-                              <button type="button" className="btn btn-ghost btn-sm" disabled={busyId === registration.id} onClick={() => setFailTarget(registration)}>Fail</button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                disabled={busyId === registration.id}
+                                onClick={() => { setFailTarget(registration); setFailNote(''); }}
+                              >
+                                <XCircle size={14} /> Reject payment
+                              </button>
                             </>
                           )}
-                          {registration.paymentStatus === 'paid' && registration.status === 'pending' && (
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm"
-                              disabled={busyId === registration.id}
-                              onClick={() => void runAction(registration, () => approveRegistration(registration.id, registration.version), 'Registration approved.')}
-                            >
-                              <BadgeCheck size={14} /> Approve
-                            </button>
-                          )}
-                          {registration.status !== 'rejected' && registration.status !== 'cancelled' && (
+                          {registration.status !== 'rejected' && registration.status !== 'cancelled' && registration.paymentStatus !== 'pending' && (
                             <button type="button" className="btn btn-danger btn-sm" disabled={busyId === registration.id} onClick={() => { setRejectTarget(registration); setRejectReason(''); }}>
-                              <XCircle size={14} /> Reject
+                              <XCircle size={14} /> Reject entry
                             </button>
                           )}
                           {registration.paymentStatus === 'failed' && (
@@ -327,7 +328,7 @@ export function RegistrationsAdminPage() {
               disabled={!rejectTarget || busyId === rejectTarget.id}
               onClick={async () => {
                 if (!rejectTarget) return;
-                await runAction(rejectTarget, () => rejectRegistration(rejectTarget.id, rejectTarget.version, rejectReason), 'Registration rejected.');
+                await runAction(rejectTarget, () => rejectRegistrationScoped(rejectTarget.id, rejectTarget.version, rejectReason), 'Registration rejected.');
                 setRejectTarget(null);
               }}
             >
@@ -345,7 +346,7 @@ export function RegistrationsAdminPage() {
       <Modal
         open={Boolean(failTarget)}
         onClose={() => setFailTarget(null)}
-        title="Mark payment failed"
+        title="Reject payment proof"
         description={`${failTarget?.teamName ?? ''} · ${failTarget?.registrationCode ?? ''}`}
         footer={
           <>
@@ -356,11 +357,11 @@ export function RegistrationsAdminPage() {
               disabled={!failTarget || busyId === failTarget.id}
               onClick={async () => {
                 if (!failTarget) return;
-                await runAction(failTarget, () => failRegistrationPayment(failTarget.id, failTarget.version, failNote), 'Payment marked failed. The player can resubmit proof.');
+                await runAction(failTarget, () => rejectPayment(failTarget.id, failTarget.version, failNote), 'Payment rejected. The guest can resubmit proof.');
                 setFailTarget(null);
               }}
             >
-              Mark failed
+              Reject payment
             </button>
           </>
         }

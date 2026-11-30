@@ -1,8 +1,23 @@
 import { useEffect, useState } from 'react';
-import type { Fixture, Match, MatchEvent, MatchStatistics, Player, Registration, Team, Tournament } from '@/types';
+import type {
+  Area,
+  Fixture,
+  Match,
+  MatchEvent,
+  MatchStatistics,
+  Organizer,
+  PaymentRecord,
+  Player,
+  Registration,
+  Team,
+  Tournament,
+} from '@/types';
 import {
+  subscribeToAllPaymentRecords,
   subscribeToAllRegistrations,
   subscribeToAllTournaments,
+  subscribeToAreas,
+  subscribeToOrganizers,
   subscribeToAnnouncements,
   subscribeToAuditLogs,
   subscribeToFixtures,
@@ -21,6 +36,7 @@ import {
   subscribeToTournament,
   subscribeToTournamentFixtures,
   subscribeToTournamentMatches,
+  subscribeToTournamentPaymentRecords,
   subscribeToTournamentPlayers,
   subscribeToTournamentTeams,
   subscribeToUsers,
@@ -29,6 +45,9 @@ import { useLiveCollection } from './useLiveCollection';
 
 export const useUsers = () => useLiveCollection(subscribeToUsers);
 export const useInvitations = () => useLiveCollection(subscribeToInvitations);
+export const useAreas = () => useLiveCollection<Area>(subscribeToAreas);
+export const useOrganizers = () => useLiveCollection<Organizer>(subscribeToOrganizers);
+export const useAllPaymentRecords = () => useLiveCollection<PaymentRecord>(subscribeToAllPaymentRecords);
 export const usePublicTournaments = () => useLiveCollection(subscribeToPublicTournaments);
 export const useAllTournaments = () => useLiveCollection(subscribeToAllTournaments);
 export const useFixtures = () => useLiveCollection(subscribeToFixtures);
@@ -181,6 +200,9 @@ export const useTournamentPlayers = (id: string | undefined) =>
 
 export const useTournamentRegistrations = (id: string | undefined) =>
   useTournamentCollection<Registration>(id, subscribeToTournamentRegistrations);
+
+export const useTournamentPaymentRecords = (id: string | undefined) =>
+  useTournamentCollection<PaymentRecord>(id, subscribeToTournamentPaymentRecords);
 
 function useMatchCollection<T>(
   id: string | undefined,

@@ -57,26 +57,31 @@ export function ConfirmDialog({
   open,
   title,
   message,
+  description,
   confirmLabel = 'Confirm',
   danger = false,
   busy = false,
   onCancel,
   onConfirm,
+  children,
 }: {
   open: boolean;
   title: string;
   message: string;
+  description?: string;
   confirmLabel?: string;
   danger?: boolean;
   busy?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
+  children?: ReactNode;
 }) {
   return (
     <Modal
       open={open}
       onClose={onCancel}
       title={title}
+      description={description}
       footer={
         <>
           <button type="button" className="btn btn-glass" onClick={onCancel} disabled={busy}>
@@ -94,7 +99,10 @@ export function ConfirmDialog({
         </>
       }
     >
-      <p style={{ margin: 0 }}>{message}</p>
+      <div className="stack" style={{ gap: 14 }}>
+        <p style={{ margin: 0 }}>{message}</p>
+        {children}
+      </div>
     </Modal>
   );
 }

@@ -5,6 +5,7 @@ export const ALL_ROLES: readonly AppRole[] = [
   'tournament_admin',
   'fixture_manager',
   'match_operator',
+  'organizer',
   'public_viewer',
 ];
 
@@ -13,6 +14,7 @@ export const STAFF_ROLES: readonly AppRole[] = [
   'tournament_admin',
   'fixture_manager',
   'match_operator',
+  'organizer',
 ];
 
 export const ASSIGNABLE_ROLES: readonly Exclude<AppRole, 'public_viewer'>[] = [
@@ -20,6 +22,7 @@ export const ASSIGNABLE_ROLES: readonly Exclude<AppRole, 'public_viewer'>[] = [
   'tournament_admin',
   'fixture_manager',
   'match_operator',
+  'organizer',
 ];
 
 export const ROLE_LABELS: Record<AppRole, string> = {
@@ -27,6 +30,7 @@ export const ROLE_LABELS: Record<AppRole, string> = {
   tournament_admin: 'Tournament Admin',
   fixture_manager: 'Fixture Manager',
   match_operator: 'Match Operator',
+  organizer: 'Area Organizer',
   public_viewer: 'Public Viewer',
 };
 
@@ -35,6 +39,7 @@ export const ROLE_DESCRIPTIONS: Record<AppRole, string> = {
   tournament_admin: 'Owns tournaments, teams, schedules, announcements and day-to-day operations.',
   fixture_manager: 'Builds fixtures, schedules and team rosters; follows public results.',
   match_operator: 'Runs live matches and updates scores and match status.',
+  organizer: 'Invite-only desk for assigned tournaments: verifies payments and manages participants.',
   public_viewer: 'Can browse published tournaments, teams, fixtures, results and news without signing in.',
 };
 
@@ -46,6 +51,14 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'tournaments.delete': 'Delete tournaments',
   'registrations.view': 'View registrations',
   'registrations.manage': 'Verify payments and approve registrations',
+  'areas.view': 'View tournament areas',
+  'areas.manage': 'Add, edit and delete areas',
+  'organizers.view': 'View organizers',
+  'organizers.manage': 'Add, edit and assign organizers',
+  'payments.view': 'View payment transactions',
+  'payments.manage': 'Review payment transactions',
+  'revenue.view': 'View revenue reports',
+  'organizer.access': 'Access assigned organizer desk',
   'teams.view': 'View teams',
   'teams.manage': 'Manage teams',
   'players.view': 'View players',
@@ -82,6 +95,19 @@ export const PERMISSION_GROUPS: { label: string; permissions: Permission[] }[] =
     label: 'Registrations',
     permissions: ['registrations.view', 'registrations.manage'],
   },
+  {
+    label: 'Areas, organizers & payments',
+    permissions: [
+      'areas.view',
+      'areas.manage',
+      'organizers.view',
+      'organizers.manage',
+      'payments.view',
+      'payments.manage',
+      'revenue.view',
+      'organizer.access',
+    ],
+  },
   { label: 'Teams & players', permissions: ['teams.view', 'teams.manage', 'players.view', 'players.manage'] },
   { label: 'Fixtures', permissions: ['fixtures.view', 'fixtures.manage'] },
   { label: 'Matches', permissions: ['matches.view', 'matches.operate'] },
@@ -114,6 +140,11 @@ export const ROLE_PERMISSIONS: Record<AppRole, readonly Permission[]> = {
     'settings.view',
     'registrations.view',
     'registrations.manage',
+    'areas.view',
+    'organizers.view',
+    'payments.view',
+    'payments.manage',
+    'revenue.view',
   ],
   fixture_manager: [
     'admin.access',
@@ -126,6 +157,9 @@ export const ROLE_PERMISSIONS: Record<AppRole, readonly Permission[]> = {
     'matches.view',
     'settings.view',
     'registrations.view',
+    'areas.view',
+    'organizers.view',
+    'revenue.view',
   ],
   match_operator: [
     'admin.access',
@@ -137,6 +171,20 @@ export const ROLE_PERMISSIONS: Record<AppRole, readonly Permission[]> = {
     'matches.view',
     'matches.operate',
     'registrations.view',
+    'areas.view',
+    'organizers.view',
+  ],
+  organizer: [
+    'admin.access',
+    'tournaments.view',
+    'registrations.view',
+    'registrations.manage',
+    'areas.view',
+    'organizers.view',
+    'payments.view',
+    'payments.manage',
+    'revenue.view',
+    'organizer.access',
   ],
   public_viewer: [
     'tournaments.view',
@@ -146,6 +194,7 @@ export const ROLE_PERMISSIONS: Record<AppRole, readonly Permission[]> = {
     'content.view',
     'fixtures.view',
     'matches.view',
+    'areas.view',
   ],
 };
 
