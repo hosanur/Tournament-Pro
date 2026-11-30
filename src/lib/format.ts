@@ -22,6 +22,15 @@ export function initials(name: string | undefined, email?: string): string {
   return (parts.length > 1 ? parts[0][0] + parts[1][0] : source.slice(0, 2)).toUpperCase();
 }
 
+export function formatMoney(value: number): string {
+  return new Intl.NumberFormat('en-BD', {
+    style: 'currency',
+    currency: 'BDT',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(value ?? 0));
+}
+
 export function toSlug(value: string): string {
   return value
     .toLowerCase()

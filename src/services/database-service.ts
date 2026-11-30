@@ -21,8 +21,12 @@ import type {
   MatchEvent,
   MatchEventType,
   MatchStatistics,
+  PaymentMethod,
   Player,
+  Registration,
+  RegistrationStats,
   SiteContent,
+  SlotInfo,
   Team,
   Tournament,
   TournamentStatus,
@@ -37,7 +41,10 @@ import {
   mapMatchEvent,
   mapMatchStatistics,
   mapPlayer,
+  mapRegistration,
+  mapRegistrationStats,
   mapSiteContent,
+  mapSlotInfo,
   mapTeam,
   mapTournament,
   mapUser,
@@ -392,6 +399,52 @@ export const subscribeToSiteContent = (
     onError,
   );
 
+export const subscribeToMyRegistrations = (
+  userId: string,
+  onData: (rows: Registration[]) => void,
+  onError?: (error: Error) => void,
+) =>
+  subscribeRows(
+    'registrations',
+    mapRegistration,
+    { filters: { user_id: userId }, order: { column: 'created_at', ascending: false }, limit: 200 },
+    onData,
+    onError,
+  );
+
+export const subscribeToAllRegistrations = (
+  onData: (rows: Registration[]) => void,
+  onError?: (error: Error) => void,
+) =>
+  subscribeRows(
+    'registrations',
+    mapRegistration,
+    { order: { column: 'created_at', ascending: false }, limit: 1000 },
+    onData,
+    onError,
+  );
+
+export const subscribeToTournamentRegistrations = (
+  tournamentId: string,
+  onData: (rows: Registration[]) => void,
+  onError?: (error: Error) => void,
+) =>
+  subscribeRows(
+    'registrations',
+    mapRegistration,
+    { filters: { tournament_id: tournamentId }, order: { column: 'created_at', ascending: false }, limit: 500 },
+    onData,
+    onError,
+  );
+
+export function subscribeToRegistration(
+  id: string,
+  onData: (registration: Registration | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return subscribeRecord('registrations', 'id', id, mapRegistration, onData, onError);
+}
+
 export interface TournamentInput {
   name: string;
   description: string;
@@ -401,6 +454,10 @@ export interface TournamentInput {
   endDate: string;
   status: TournamentStatus;
   visibility: Visibility;
+  entryFee: number;
+  maxParticipants: number;
+  registrationOpen: boolean;
+  registrationDeadline: string;
 }
 
 export async function createTournament(input: TournamentInput, actorUid: string): Promise<string> {
@@ -417,6 +474,10 @@ export async function createTournament(input: TournamentInput, actorUid: string)
       end_date: new Date(input.endDate).toISOString(),
       status: input.status,
       visibility: input.visibility,
+      entry_fee: input.entryFee,
+      max_participants: input.maxParticipants,
+      registration_open: input.registrationOpen,
+      registration_deadline: input.registrationDeadline ? new Date(input.registrationDeadline).toISOString() : null,
       created_by: actorUid,
     })
     .select('id')
@@ -436,9 +497,167 @@ export async function updateTournament(id: string, patch: Partial<TournamentInpu
   if (patch.endDate !== undefined) row.end_date = new Date(patch.endDate).toISOString();
   if (patch.status !== undefined) row.status = patch.status;
   if (patch.visibility !== undefined) row.visibility = patch.visibility;
+  if (patch.entryFee !== undefined) row.entry_fee = patch.entryFee;
+  if (patch.maxParticipants !== undefined) row.max_participants = patch.maxParticipants;
+  if (patch.registrationOpen !== undefined) row.registration_open = patch.registrationOpen;
+  if (patch.registrationDeadline !== undefined) {
+    row.registration_deadline = patch.registrationDeadline ? new Date(patch.registrationDeadline).toISOString() : null;
+  }
 
   const { error } = await supabase.from('tournaments').update(row).eq('id', id);
   if (error) throw new Error(toFriendlyError(error));
+}
+
+// ---------------------------------------------------------------------------
+// Tournament registrations and manual payment verification
+// ---------------------------------------------------------------------------
+
+export const PAYMENT_SCREENSHOT_BUCKET = 'payment-screenshots';
+
+export interface CreateRegistrationInput {
+  tournamentId: string;
+  teamName: string;
+  captainName: string;
+  phone: string;
+  email: string;
+  teamMembers: string;
+  gameId: string;
+  paymentMethod: PaymentMethod;
+  paymentNumber: string;
+  transactionId: string;
+  amount: number;
+  screenshotPath: string;
+}
+
+export interface ResubmitPaymentInput {
+  registrationId: string;
+  paymentMethod: PaymentMethod;
+  paymentNumber: string;
+  transactionId: string;
+  screenshotPath: string;
+}
+
+export async function uploadPaymentScreenshot(file: File, userId: string): Promise<string> {
+  const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+  const path = `${userId}/${Date.now()}-${crypto.randomUUID()}.${extension}`;
+  const { error } = await getSupabase()
+    .storage.from(PAYMENT_SCREENSHOT_BUCKET)
+    .upload(path, file, { contentType: file.type, cacheControl: '3600', upsert: false });
+  if (error) throw new Error(toFriendlyError(error));
+  return path;
+}
+
+export async function getPaymentScreenshotUrl(path: string, expiresIn = 3600): Promise<string> {
+  const { data, error } = await getSupabase()
+    .storage.from(PAYMENT_SCREENSHOT_BUCKET)
+    .createSignedUrl(path, expiresIn);
+  if (error) throw new Error(toFriendlyError(error));
+  return data.signedUrl;
+}
+
+export async function createRegistration(input: CreateRegistrationInput): Promise<Registration> {
+  const { data, error } = await getSupabase().rpc('create_registration', {
+    p_tournament_id: input.tournamentId,
+    p_team_name: input.teamName,
+    p_captain_name: input.captainName,
+    p_phone: input.phone,
+    p_email: input.email,
+    p_team_members: input.teamMembers,
+    p_game_id: input.gameId,
+    p_payment_method: input.paymentMethod,
+    p_payment_number: input.paymentNumber,
+    p_transaction_id: input.transactionId,
+    p_amount: input.amount,
+    p_screenshot_path: input.screenshotPath,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  return mapRegistration(data as Row);
+}
+
+export async function resubmitRegistrationPayment(input: ResubmitPaymentInput): Promise<Registration> {
+  const { data, error } = await getSupabase().rpc('resubmit_registration_payment', {
+    p_registration_id: input.registrationId,
+    p_payment_method: input.paymentMethod,
+    p_payment_number: input.paymentNumber,
+    p_transaction_id: input.transactionId,
+    p_screenshot_path: input.screenshotPath,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  return mapRegistration(data as Row);
+}
+
+export async function verifyRegistrationPayment(
+  registrationId: string,
+  version: number,
+  note?: string,
+): Promise<Registration> {
+  const { data, error } = await getSupabase().rpc('verify_registration_payment', {
+    p_registration_id: registrationId,
+    p_expected_version: version,
+    p_note: note ?? null,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  return mapRegistration(data as Row);
+}
+
+export async function failRegistrationPayment(
+  registrationId: string,
+  version: number,
+  note?: string,
+): Promise<Registration> {
+  const { data, error } = await getSupabase().rpc('fail_registration_payment', {
+    p_registration_id: registrationId,
+    p_expected_version: version,
+    p_note: note ?? null,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  return mapRegistration(data as Row);
+}
+
+export async function approveRegistration(registrationId: string, version: number): Promise<Registration> {
+  const { data, error } = await getSupabase().rpc('approve_registration', {
+    p_registration_id: registrationId,
+    p_expected_version: version,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  return mapRegistration(data as Row);
+}
+
+export async function rejectRegistration(
+  registrationId: string,
+  version: number,
+  reason: string,
+): Promise<Registration> {
+  const { data, error } = await getSupabase().rpc('reject_registration', {
+    p_registration_id: registrationId,
+    p_expected_version: version,
+    p_reason: reason,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  return mapRegistration(data as Row);
+}
+
+export async function cancelRegistration(registrationId: string, version: number): Promise<Registration> {
+  const { data, error } = await getSupabase().rpc('cancel_registration', {
+    p_registration_id: registrationId,
+    p_expected_version: version,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  return mapRegistration(data as Row);
+}
+
+export async function getRegistrationSlotInfo(tournamentId: string): Promise<SlotInfo> {
+  const { data, error } = await getSupabase().rpc('get_registration_slot_info', {
+    p_tournament_id: tournamentId,
+  });
+  if (error) throw new Error(toFriendlyError(error));
+  return mapSlotInfo(data as Row);
+}
+
+export async function getRegistrationStats(): Promise<RegistrationStats> {
+  const { data, error } = await getSupabase().rpc('get_registration_stats');
+  if (error) throw new Error(toFriendlyError(error));
+  return mapRegistrationStats(data as Row);
 }
 
 export interface FixtureInput {

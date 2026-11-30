@@ -1,12 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { CalendarDays, MapPin, Plus, Trash2 } from 'lucide-react';
+import { CalendarClock, CalendarDays, Coins, MapPin, Plus, Trash2, UsersRound } from 'lucide-react';
 import { PageHeader } from '@/components/ui/common';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/ui/Feedback';
 import { ConfirmDialog, Modal } from '@/components/ui/Modal';
 import { PermissionGate } from '@/components/auth/RouteGuards';
-import { TournamentStatusBadge } from '@/components/domain/RoleBadge';
 import { toFriendlyError } from '@/lib/errors';
-import { formatDate, toDate } from '@/lib/format';
+import { formatDate, formatMoney, toDate } from '@/lib/format';
 import {
   createTournament,
   deleteTournament,
@@ -27,7 +26,18 @@ const emptyInput: TournamentInput = {
   endDate: '',
   status: 'draft',
   visibility: 'public',
+  entryFee: 0,
+  maxParticipants: 0,
+  registrationOpen: false,
+  registrationDeadline: '',
 };
+
+function toDateTimeInput(value: Tournament['registrationDeadline']): string {
+  const date = toDate(value);
+  if (!date) return '';
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
 
 function toInput(tournament: Tournament): TournamentInput {
   return {
@@ -39,6 +49,10 @@ function toInput(tournament: Tournament): TournamentInput {
     endDate: toDate(tournament.endDate)?.toISOString().slice(0, 10) ?? '',
     status: tournament.status,
     visibility: tournament.visibility,
+    entryFee: tournament.entryFee,
+    maxParticipants: tournament.maxParticipants,
+    registrationOpen: tournament.registrationOpen,
+    registrationDeadline: toDateTimeInput(tournament.registrationDeadline),
   };
 }
 
@@ -128,7 +142,7 @@ export function TournamentsAdminPage() {
           <div className="table-wrap">
             <table className="table">
               <thead>
-                <tr><th>Tournament</th><th>Status</th><th>Dates</th><th>Visibility</th><th aria-label="Actions" /></tr>
+                <tr><th>Tournament</th><th>Status</th><th>Entry / slots</th><th>Dates</th><th>Visibility</th><th aria-label="Actions" /></tr>
               </thead>
               <tbody>
                 {tournaments.map((tournament) => (
@@ -137,8 +151,20 @@ export function TournamentsAdminPage() {
                       <strong style={{ fontSize: '0.9rem' }}>{tournament.name}</strong>
                       <span className="row faint" style={{ fontSize: '0.76rem', marginTop: 4 }}><MapPin size={12} /> {tournament.location || 'Venue TBA'}</span>
                     </td>
-                    <td><TournamentStatusBadge status={tournament.status} /></td>
-                    <td className="muted" style={{ fontSize: '0.82rem' }}>{formatDate(tournament.startDate)}</td>
+                    <td>
+                      <strong>{formatMoney(tournament.entryFee)}</strong>
+                      <span className="faint" style={{ display: 'block', fontSize: '0.74rem', marginTop: 3 }}>
+                        {tournament.maxParticipants > 0 ? `${tournament.maxParticipants} slots` : 'Unlimited'} · {tournament.registrationOpen ? 'open' : 'closed'}
+                      </span>
+                    </td>
+                    <td className="muted" style={{ fontSize: '0.82rem' }}>
+                      {formatDate(tournament.startDate)}
+                      {tournament.registrationDeadline && (
+                        <span className="faint" style={{ display: 'block', fontSize: '0.72rem' }}>
+                          Deadline {formatDate(tournament.registrationDeadline)}
+                        </span>
+                      )}
+                    </td>
                     <td><span className={`badge ${tournament.visibility === 'public' ? 'badge-success' : ''}`}>{tournament.visibility}</span></td>
                     <td>
                       <div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
@@ -217,6 +243,62 @@ export function TournamentsAdminPage() {
                 <option value="public">Public</option>
                 <option value="private">Private</option>
               </select>
+            </div>
+          </div>
+          <div className="divider" />
+          <div className="grid-2">
+            <div className="field">
+              <label htmlFor="t-entry-fee"><Coins size={14} /> Entry fee (BDT)</label>
+              <input
+                id="t-entry-fee"
+                className="input"
+                type="number"
+                min="0"
+                step="0.01"
+                value={input.entryFee}
+                onChange={(event) => setInput({ ...input, entryFee: Number(event.target.value) })}
+                required
+              />
+              <span className="field-hint">Set 0 only for free registration. Payment proof is required when the fee is greater than 0.</span>
+            </div>
+            <div className="field">
+              <label htmlFor="t-max-participants"><UsersRound size={14} /> Maximum participants</label>
+              <input
+                id="t-max-participants"
+                className="input"
+                type="number"
+                min="0"
+                step="1"
+                value={input.maxParticipants}
+                onChange={(event) => setInput({ ...input, maxParticipants: Number(event.target.value) })}
+              />
+              <span className="field-hint">0 means unlimited slots.</span>
+            </div>
+          </div>
+          <div className="grid-2">
+            <div className="field">
+              <label htmlFor="t-deadline"><CalendarClock size={14} /> Registration deadline</label>
+              <input
+                id="t-deadline"
+                className="input"
+                type="datetime-local"
+                value={input.registrationDeadline}
+                onChange={(event) => setInput({ ...input, registrationDeadline: event.target.value })}
+              />
+              <span className="field-hint">Leave blank for no deadline.</span>
+            </div>
+            <div className="field">
+              <label htmlFor="t-registration-open">Registration status</label>
+              <label className="toggle-row" htmlFor="t-registration-open">
+                <input
+                  id="t-registration-open"
+                  type="checkbox"
+                  checked={input.registrationOpen}
+                  onChange={(event) => setInput({ ...input, registrationOpen: event.target.checked })}
+                />
+                <span>Accept new registrations</span>
+              </label>
+              <span className="field-hint">Players can submit only when this is on, the event is public, and its status is “registration”.</span>
             </div>
           </div>
         </form>

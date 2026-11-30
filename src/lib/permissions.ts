@@ -44,6 +44,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'tournaments.create': 'Create tournaments',
   'tournaments.update': 'Edit tournaments',
   'tournaments.delete': 'Delete tournaments',
+  'registrations.view': 'View registrations',
+  'registrations.manage': 'Verify payments and approve registrations',
   'teams.view': 'View teams',
   'teams.manage': 'Manage teams',
   'players.view': 'View players',
@@ -76,6 +78,10 @@ export const PERMISSION_GROUPS: { label: string; permissions: Permission[] }[] =
       'tournaments.delete',
     ],
   },
+  {
+    label: 'Registrations',
+    permissions: ['registrations.view', 'registrations.manage'],
+  },
   { label: 'Teams & players', permissions: ['teams.view', 'teams.manage', 'players.view', 'players.manage'] },
   { label: 'Fixtures', permissions: ['fixtures.view', 'fixtures.manage'] },
   { label: 'Matches', permissions: ['matches.view', 'matches.operate'] },
@@ -106,6 +112,8 @@ export const ROLE_PERMISSIONS: Record<AppRole, readonly Permission[]> = {
     'users.view',
     'invitations.view',
     'settings.view',
+    'registrations.view',
+    'registrations.manage',
   ],
   fixture_manager: [
     'admin.access',
@@ -117,6 +125,7 @@ export const ROLE_PERMISSIONS: Record<AppRole, readonly Permission[]> = {
     'fixtures.manage',
     'matches.view',
     'settings.view',
+    'registrations.view',
   ],
   match_operator: [
     'admin.access',
@@ -127,6 +136,7 @@ export const ROLE_PERMISSIONS: Record<AppRole, readonly Permission[]> = {
     'fixtures.view',
     'matches.view',
     'matches.operate',
+    'registrations.view',
   ],
   public_viewer: [
     'tournaments.view',

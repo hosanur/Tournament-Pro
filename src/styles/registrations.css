@@ -1,0 +1,326 @@
+/* ---------- Registration & manual payment workflow ---------- */
+
+/* Success / payment verification actions */
+.btn-success {
+  color: #fff;
+  background: linear-gradient(135deg, var(--success), #0d8f63);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--success) 32%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+.btn-success:hover:not(:disabled) {
+  box-shadow: 0 14px 30px color-mix(in srgb, var(--success) 42%, transparent);
+}
+
+/* Public tournament cards with live fee/slot data */
+.tournament-card,
+.home-tournament-card {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.tournament-card-title:hover h3,
+.home-tournament-card h3:hover {
+  color: var(--brand-500);
+}
+.tournament-details-link {
+  width: fit-content;
+  font-size: 0.78rem;
+}
+.tournament-register-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+  background:
+    radial-gradient(900px 260px at 100% 0%, color-mix(in srgb, var(--success) 12%, transparent), transparent 70%),
+    var(--glass-bg);
+}
+.reg-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.reg-info.compact {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+.reg-badges { gap: 8px; }
+
+/* Registration form */
+.registration-page { gap: 28px; }
+.reg-notice { background: color-mix(in srgb, var(--mint-500) 10%, transparent); border-color: color-mix(in srgb, var(--mint-500) 22%, transparent); }
+.registration-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(260px, 0.8fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+.registration-layout > form { gap: var(--space-5); }
+.reg-panel { position: relative; overflow: hidden; }
+.reg-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: linear-gradient(90deg, var(--brand-500), var(--accent-500), var(--mint-500));
+  opacity: 0.75;
+}
+.reg-section-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 22px;
+}
+.reg-section-head h2 { font-size: 1.2rem; margin: 0 0 4px; }
+.reg-section-head p { font-size: 0.84rem; margin: 0; }
+.reg-step {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: #fff;
+  background: linear-gradient(135deg, var(--brand-500), var(--accent-500));
+  box-shadow: 0 10px 22px color-mix(in srgb, var(--brand-500) 30%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.reg-panel .grid-2 { gap: 16px; }
+.reg-tournament-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  border: 1px solid var(--glass-border);
+}
+
+/* Payment method selector */
+.payment-methods {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.payment-method {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg-subtle);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 650;
+  transition: transform 0.25s var(--ease-spring), border-color 0.25s, color 0.25s, background 0.25s;
+}
+.payment-method:hover { transform: translateY(-2px); color: var(--text); border-color: var(--brand-300); }
+.payment-method.active {
+  color: var(--brand-500);
+  border-color: var(--brand-300);
+  background: var(--brand-50);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-500) 10%, transparent);
+}
+.payment-info {
+  padding: 18px;
+  border-radius: var(--radius-md);
+  background:
+    radial-gradient(700px 180px at 100% 0%, color-mix(in srgb, var(--brand-500) 12%, transparent), transparent 70%),
+    var(--glass-bg-subtle);
+  border: 1px solid var(--glass-border);
+}
+.code-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Screenshot upload */
+.upload-zone {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  min-height: 168px;
+  padding: 18px;
+  border: 2px dashed color-mix(in srgb, var(--brand-500) 35%, var(--glass-border));
+  border-radius: var(--radius-md);
+  background: var(--glass-bg-subtle);
+  color: var(--text-muted);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.25s, background 0.25s, transform 0.25s var(--ease-spring);
+}
+.upload-zone:hover { border-color: var(--brand-500); background: var(--brand-50); transform: translateY(-2px); }
+.upload-zone strong { font-size: 0.86rem; color: var(--text); }
+.upload-zone .field-hint { max-width: 420px; }
+.upload-preview {
+  max-width: min(100%, 260px);
+  max-height: 150px;
+  object-fit: contain;
+  border-radius: 12px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18);
+}
+
+/* Fee summary */
+.fee-summary {
+  display: grid;
+  gap: 14px;
+  margin: 20px 0;
+  padding: 20px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, var(--brand-50), color-mix(in srgb, var(--accent-500) 12%, transparent));
+  border: 1px solid var(--brand-100);
+}
+.fee-summary > div:first-child { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.register-submit { min-height: 56px; font-size: 1rem; }
+
+/* Sidebar help cards */
+.reg-aside { position: sticky; top: 92px; gap: var(--space-5); }
+.reg-help h3 { font-size: 1.1rem; margin: 8px 0 14px; }
+.reg-steps { display: grid; gap: 12px; margin: 0 0 18px; padding: 0; list-style: none; }
+.reg-steps li { display: flex; gap: 10px; font-size: 0.84rem; color: var(--text-muted); line-height: 1.5; }
+.reg-steps li span {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--brand-500);
+  background: var(--brand-50);
+}
+
+/* Player dashboard */
+.dashboard-stats .stat-card {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), var(--glass-highlight);
+  backdrop-filter: var(--glass-blur);
+  border-radius: var(--radius-lg);
+}
+.registration-list { display: grid; gap: var(--space-4); }
+.registration-card { display: grid; gap: 16px; }
+.registration-card h3 { margin: 0; }
+.registration-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 18px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+.registration-meta span { overflow-wrap: anywhere; }
+.registration-meta strong { display: block; font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-faint); margin-bottom: 2px; }
+.registration-actions { gap: 8px; }
+.confirm-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 0.86rem;
+  font-weight: 650;
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--success) 22%, transparent);
+}
+
+/* Confirmation page */
+.confirmation-page { gap: var(--space-5); }
+.confirmation-hero { text-align: center; display: grid; justify-items: center; padding: clamp(32px, 6vw, 64px); }
+.confirmation-hero.confirmed {
+  background:
+    radial-gradient(800px 300px at 50% 0%, color-mix(in srgb, var(--success) 14%, transparent), transparent 70%),
+    var(--glass-bg);
+}
+.confirmation-icon {
+  width: 76px;
+  height: 76px;
+  display: grid;
+  place-items: center;
+  border-radius: 24px;
+  margin-bottom: 18px;
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.confirmation-hero.confirmed .confirmation-icon {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+
+/* Admin registrations workspace */
+.admin-filters {
+  display: grid;
+  grid-template-columns: minmax(240px, 1.6fr) repeat(3, minmax(150px, 1fr));
+  gap: 12px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.search-field { position: relative; display: flex; align-items: center; }
+.search-field > svg { position: absolute; left: 14px; color: var(--text-faint); pointer-events: none; }
+.search-field .input { padding-left: 40px; }
+.admin-action-row { gap: 6px; justify-content: flex-end; }
+.proof-image {
+  display: block;
+  width: 100%;
+  max-height: 460px;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  border: 1px solid var(--glass-border);
+}
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--input-bg);
+  border: 1px solid var(--glass-border);
+  color: var(--text);
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+.toggle-row input { width: 18px; height: 18px; accent-color: var(--brand-500); }
+
+/* Responsive */
+@media (max-width: 1120px) {
+  .payment-methods { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .registration-layout { grid-template-columns: minmax(0, 1fr); }
+  .reg-aside { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-filters { grid-template-columns: repeat(2, minmax(180px, 1fr)); }
+}
+
+@media (max-width: 760px) {
+  .payment-methods { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .registration-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .reg-aside { grid-template-columns: 1fr; }
+  .admin-filters { grid-template-columns: 1fr; }
+  .tournament-register-strip { align-items: flex-start; }
+  .reg-info:not(.compact) { width: 100%; flex-direction: column; align-items: stretch; }
+  .reg-info .btn { width: 100%; }
+}
+
+@media (max-width: 520px) {
+  .payment-methods { grid-template-columns: 1fr; }
+  .registration-meta { grid-template-columns: 1fr; }
+  .admin-action-row { justify-content: flex-start; }
+  .reg-section-head { align-items: flex-start; }
+  .reg-step { width: 40px; height: 40px; }
+}

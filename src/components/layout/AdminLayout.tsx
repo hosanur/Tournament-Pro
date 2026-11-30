@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import {
   CalendarRange,
+  ClipboardCheck,
   ClipboardList,
   FileText,
   History,
@@ -39,6 +40,7 @@ const navSections: { label: string; items: NavItem[] }[] = [
     label: 'Competition',
     items: [
       { to: '/admin/tournaments', label: 'Tournaments', icon: Trophy, permission: 'tournaments.view' },
+      { to: '/admin/registrations', label: 'Registrations', icon: ClipboardCheck, permission: 'registrations.view' },
       { to: '/admin/teams', label: 'Teams', icon: UsersRound, permission: 'teams.view' },
       { to: '/admin/players', label: 'Players & captains', icon: UserCheck, permission: 'players.view' },
       { to: '/admin/fixtures', label: 'Fixtures', icon: CalendarRange, permission: 'fixtures.view' },
@@ -70,6 +72,7 @@ const navSections: { label: string; items: NavItem[] }[] = [
 const routeLabels: Record<string, string> = {
   admin: 'Admin',
   tournaments: 'Tournaments',
+  registrations: 'Registrations',
   teams: 'Teams',
   players: 'Players & captains',
   fixtures: 'Fixtures',

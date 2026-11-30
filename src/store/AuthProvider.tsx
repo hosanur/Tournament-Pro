@@ -86,8 +86,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshProfile = useCallback(async () => {
-    if (!supabaseUser) return;
-    setProfile(await ensureUserProfile(supabaseUser));
+    // Immediately after signup the auth-state callback may not have populated
+    // `supabaseUser` yet, so ask Supabase for the current user instead of
+    // silently skipping the refresh.
+    const user = supabaseUser ?? (await getSupabase().auth.getUser()).data.user;
+    if (!user) return;
+    setProfile(await ensureUserProfile(user));
   }, [supabaseUser]);
 
   const value = useMemo<AuthContextValue>(

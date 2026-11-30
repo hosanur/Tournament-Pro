@@ -3,6 +3,7 @@ import { ArrowLeft, CalendarDays, Clock3, Crown, MapPin, Megaphone, Radio, Troph
 import { GlassCard, SectionTitle } from '@/components/ui/common';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/ui/Feedback';
 import { FixtureStatusBadge, MatchStatusBadge, TournamentStatusBadge } from '@/components/domain/RoleBadge';
+import { TournamentRegistrationInfo } from '@/components/domain/TournamentRegistrationInfo';
 import { MatchLiveDetails } from '@/components/domain/MatchLiveDetails';
 import { PlayerPhoto } from '@/components/domain/PlayerPhoto';
 import { TeamLogo } from '@/components/domain/TeamLogo';
@@ -156,6 +157,17 @@ export function TournamentDetailPage() {
             <strong style={{ display: 'block', marginTop: 8 }}>{tournament.location || 'To be announced'}</strong>
           </div>
         </div>
+      </GlassCard>
+
+      <GlassCard className="tournament-register-strip">
+        <div>
+          <span className="eyebrow">Join this event</span>
+          <h2 style={{ margin: '8px 0 4px', fontSize: '1.5rem' }}>Entry fee & available slots</h2>
+          <p style={{ fontSize: '0.86rem', margin: 0 }}>
+            Send the fee to an official payment number, upload your transaction screenshot, then wait for admin verification.
+          </p>
+        </div>
+        <TournamentRegistrationInfo tournament={tournament} />
       </GlassCard>
 
       <section className="stack">

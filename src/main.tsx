@@ -11,6 +11,7 @@ import './styles/base.css';
 import './styles/animations.css';
 import './styles/glass.css';
 import './styles/layout.css';
+import './styles/registrations.css';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Root element not found');

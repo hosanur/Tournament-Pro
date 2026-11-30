@@ -12,6 +12,7 @@ const links = [
   { to: '/', label: 'Home', end: true },
   { to: '/live', label: 'Live matches' },
   { to: '/tournaments', label: 'Tournaments' },
+  { to: '/register', label: 'Register' },
   { to: '/about', label: 'About' },
 ];
 
@@ -42,6 +43,11 @@ export function PublicLayout() {
                 {link.label}
               </NavLink>
             ))}
+            {isAuthenticated && profile?.status === 'active' && (
+              <Link to="/dashboard" className="nav-link" onClick={() => setMenuOpen(false)}>
+                My registrations
+              </Link>
+            )}
             {isStaff(profile) && (
               <Link to="/admin" className="nav-link" onClick={() => setMenuOpen(false)}>
                 Admin
@@ -65,7 +71,8 @@ export function PublicLayout() {
               </>
             ) : (
               <>
-                <Link to="/login" className="btn btn-glass btn-sm desktop-only">Staff sign in</Link>
+                <Link to="/join" className="btn btn-glass btn-sm desktop-only">Player sign up</Link>
+                <Link to="/login" className="btn btn-primary btn-sm desktop-only">Sign in</Link>
                 <button
                   type="button"
                   className="icon-button mobile-toggle"
@@ -86,6 +93,7 @@ export function PublicLayout() {
                 {link.label}
               </NavLink>
             ))}
+            {isAuthenticated && profile?.status === 'active' && <Link to="/dashboard" className="nav-link" onClick={() => setMenuOpen(false)}>My registrations</Link>}
             {isStaff(profile) && <Link to="/admin" className="nav-link" onClick={() => setMenuOpen(false)}>Admin console</Link>}
             {isAuthenticated ? (
               <>
@@ -93,7 +101,10 @@ export function PublicLayout() {
                 <div style={{ padding: '8px 15px' }}><UserMenu /></div>
               </>
             ) : (
-              <Link to="/login" className="nav-link" onClick={() => setMenuOpen(false)}>Staff sign in</Link>
+              <>
+                <Link to="/join" className="nav-link" onClick={() => setMenuOpen(false)}>Player sign up</Link>
+                <Link to="/login" className="nav-link" onClick={() => setMenuOpen(false)}>Sign in</Link>
+              </>
             )}
           </div>
         )}

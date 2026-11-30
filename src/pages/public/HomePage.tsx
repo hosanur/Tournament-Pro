@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarDays, Megaphone, Radio, ShieldCheck, Sparkles, Trophy, UsersRound } from 'lucide-react';
 import { EmptyState, LoadingBlock } from '@/components/ui/Feedback';
 import { MatchStatusBadge, TournamentStatusBadge } from '@/components/domain/RoleBadge';
+import { TournamentRegistrationInfo } from '@/components/domain/TournamentRegistrationInfo';
 import { TeamLogo } from '@/components/domain/TeamLogo';
 import {
   useAnnouncements,
@@ -97,6 +98,7 @@ export function HomePage() {
             <Link to={staffMember ? '/admin' : '/live'} className="btn btn-primary btn-lg">
               {staffMember ? 'Open console' : 'Watch live matches'} <ArrowRight size={18} />
             </Link>
+            <Link to="/register" className="btn btn-success btn-lg">Register now <ArrowRight size={18} /></Link>
             <Link to="/tournaments" className="btn btn-glass btn-lg">Browse tournaments</Link>
           </div>
           <div className="row wrap" style={{ gap: 24 }}>
@@ -239,14 +241,18 @@ export function HomePage() {
           ) : (
             <div className="grid-3">
               {tournaments.slice(0, 3).map((tournament) => (
-                <Link key={tournament.id} to={`/tournaments/${tournament.id}`} className="glass-subtle" style={{ padding: 20, borderRadius: 20 }}>
+                <div key={tournament.id} className="glass-subtle home-tournament-card" style={{ padding: 20, borderRadius: 20 }}>
                   <div className="row-between" style={{ marginBottom: 12 }}>
                     <TournamentStatusBadge status={tournament.status} />
                     <span className="faint" style={{ fontSize: '0.76rem' }}>{formatDate(tournament.startDate)}</span>
                   </div>
-                  <h3 style={{ marginBottom: 6 }}>{tournament.name}</h3>
+                  <Link to={`/tournaments/${tournament.id}`}><h3 style={{ marginBottom: 6 }}>{tournament.name}</h3></Link>
                   <p style={{ margin: 0, fontSize: '0.86rem' }}>{tournament.location || 'Location to be announced'}</p>
-                </Link>
+                  <TournamentRegistrationInfo tournament={tournament} compact />
+                  <Link to={`/tournaments/${tournament.id}`} className="link-button row" style={{ fontSize: '0.78rem', marginTop: 12 }}>
+                    View details <ArrowRight size={13} />
+                  </Link>
+                </div>
               ))}
             </div>
           )}
@@ -255,13 +261,14 @@ export function HomePage() {
 
       <section className="glass glass-card" style={{ textAlign: 'center', padding: 'clamp(36px, 6vw, 64px)' }}>
         <Trophy size={30} style={{ color: 'var(--brand-500)', marginBottom: 16 }} />
-        <h2 style={{ marginBottom: 12 }}>Follow the action — no account needed.</h2>
+        <h2 style={{ marginBottom: 12 }}>Register, pay and follow the action.</h2>
         <p style={{ maxWidth: 560, margin: '0 auto 24px' }}>
-          Anyone can browse published tournaments, fixtures and results. Sign in only if you're tournament staff with an invitation.
+          Anyone can browse tournaments, fixtures and results. Create a free player account to register, submit manual payment proof and track confirmation. Staff access still requires an invitation and approval.
         </p>
         <div className="row wrap" style={{ justifyContent: 'center' }}>
+          <Link to="/register" className="btn btn-success btn-lg">Register now <ArrowRight size={18} /></Link>
           <Link to="/live" className="btn btn-primary btn-lg">Watch live matches <ArrowRight size={18} /></Link>
-          <Link to="/tournaments" className="btn btn-glass btn-lg">Browse tournaments</Link>
+          <Link to="/join" className="btn btn-glass btn-lg">Player sign up</Link>
         </div>
       </section>
     </div>

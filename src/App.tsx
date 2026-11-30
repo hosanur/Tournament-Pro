@@ -10,10 +10,14 @@ import { LoadingScreen } from '@/components/ui/Feedback';
 const HomePage = lazy(() => import('@/pages/public/HomePage').then((m) => ({ default: m.HomePage })));
 const TournamentsPage = lazy(() => import('@/pages/public/TournamentsPage').then((m) => ({ default: m.TournamentsPage })));
 const TournamentDetailPage = lazy(() => import('@/pages/public/TournamentDetailPage').then((m) => ({ default: m.TournamentDetailPage })));
+const RegisterPage = lazy(() => import('@/pages/public/RegisterPage').then((m) => ({ default: m.RegisterPage })));
+const PlayerDashboardPage = lazy(() => import('@/pages/public/PlayerDashboardPage').then((m) => ({ default: m.PlayerDashboardPage })));
+const RegistrationConfirmationPage = lazy(() => import('@/pages/public/RegistrationConfirmationPage').then((m) => ({ default: m.RegistrationConfirmationPage })));
 const LiveMatchesPage = lazy(() => import('@/pages/public/LiveMatchesPage').then((m) => ({ default: m.LiveMatchesPage })));
 const AboutPage = lazy(() => import('@/pages/public/AboutPage').then((m) => ({ default: m.AboutPage })));
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage').then((m) => ({ default: m.LoginPage })));
 const SignupPage = lazy(() => import('@/pages/auth/SignupPage').then((m) => ({ default: m.SignupPage })));
+const PlayerSignupPage = lazy(() => import('@/pages/auth/PlayerSignupPage').then((m) => ({ default: m.PlayerSignupPage })));
 const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
 const InviteAcceptancePage = lazy(() => import('@/pages/auth/InviteAcceptancePage').then((m) => ({ default: m.InviteAcceptancePage })));
 const PendingApprovalPage = lazy(() => import('@/pages/auth/PendingApprovalPage').then((m) => ({ default: m.PendingApprovalPage })));
@@ -21,6 +25,7 @@ const AdminDashboardPage = lazy(() => import('@/pages/admin/AdminDashboardPage')
 const UsersPage = lazy(() => import('@/pages/admin/UsersPage').then((m) => ({ default: m.UsersPage })));
 const InvitationsPage = lazy(() => import('@/pages/admin/InvitationsPage').then((m) => ({ default: m.InvitationsPage })));
 const TournamentsAdminPage = lazy(() => import('@/pages/admin/TournamentsAdminPage').then((m) => ({ default: m.TournamentsAdminPage })));
+const RegistrationsAdminPage = lazy(() => import('@/pages/admin/RegistrationsAdminPage').then((m) => ({ default: m.RegistrationsAdminPage })));
 const TeamsPage = lazy(() => import('@/pages/admin/TeamsPage').then((m) => ({ default: m.TeamsPage })));
 const PlayersPage = lazy(() => import('@/pages/admin/PlayersPage').then((m) => ({ default: m.PlayersPage })));
 const FixturesPage = lazy(() => import('@/pages/admin/FixturesPage').then((m) => ({ default: m.FixturesPage })));
@@ -56,6 +61,10 @@ export default function App() {
             <Route index element={<HomePage />} />
             <Route path="tournaments" element={<TournamentsPage />} />
             <Route path="tournaments/:id" element={<TournamentDetailPage />} />
+            <Route path="register" element={<RegisterPage />} />
+            <Route path="register/:tournamentId" element={<RegisterPage />} />
+            <Route path="dashboard" element={<RequireAuth><PlayerDashboardPage /></RequireAuth>} />
+            <Route path="registration/:id" element={<RequireAuth><RegistrationConfirmationPage /></RequireAuth>} />
             <Route path="live" element={<LiveMatchesPage />} />
             <Route path="about" element={<AboutPage />} />
             <Route path="profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
@@ -66,6 +75,7 @@ export default function App() {
           {/* Authentication */}
           <Route path="login" element={<LoginPage />} />
           <Route path="signup" element={<SignupPage />} />
+          <Route path="join" element={<PlayerSignupPage />} />
           <Route path="forgot-password" element={<ForgotPasswordPage />} />
           <Route path="invite" element={<InviteAcceptancePage />} />
           <Route path="pending" element={<PendingApprovalPage />} />
@@ -81,6 +91,7 @@ export default function App() {
           >
             <Route index element={<AdminDashboardPage />} />
             <Route path="tournaments" element={<RequireAuth permission="tournaments.view"><TournamentsAdminPage /></RequireAuth>} />
+            <Route path="registrations" element={<RequireAuth permission="registrations.view"><RegistrationsAdminPage /></RequireAuth>} />
             <Route path="teams" element={<RequireAuth permission="teams.view"><TeamsPage /></RequireAuth>} />
             <Route path="players" element={<RequireAuth permission="players.view"><PlayersPage /></RequireAuth>} />
             <Route path="fixtures" element={<RequireAuth permission="fixtures.view"><FixturesPage /></RequireAuth>} />

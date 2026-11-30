@@ -14,9 +14,15 @@ export function LoginPage() {
   const location = useLocation();
   const { profile, loading } = useAuth();
   const { notify } = useToast();
+  const query = new URLSearchParams(location.search);
   const from = (location.state as { from?: string } | null)?.from;
-  const inviteToken = new URLSearchParams(location.search).get('invite');
-  const destination = inviteToken ? `/invite?token=${encodeURIComponent(inviteToken)}` : (from ?? '__auto__');
+  const inviteToken = query.get('invite');
+  const next = query.get('next');
+  const destination = inviteToken
+    ? `/invite?token=${encodeURIComponent(inviteToken)}`
+    : next && next.startsWith('/')
+      ? next
+      : (from ?? '__auto__');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -63,14 +69,17 @@ export function LoginPage() {
 
   return (
     <AuthShell
-      eyebrow="Staff access"
-      title="Staff sign in"
+      eyebrow={inviteToken ? 'Team invitation' : 'Secure access'}
+      title={inviteToken ? 'Sign in to accept' : 'Sign in'}
       description={inviteToken
         ? 'Sign in with the invited email to accept your team invitation.'
-        : 'Sign in with your staff account. New accounts stay pending until hossenahmedjony@gmail.com approves them; viewers can browse tournaments without an account.'}
+        : 'Sign in with your player or staff account. Staff roles stay pending until hossenahmedjony@gmail.com approves them; viewers can browse tournaments without an account.'}
       footer={
         <>
-          Just here to watch? <Link to="/tournaments" className="link-button">Browse as a viewer</Link>
+          New player? <Link to="/join" className="link-button">Create a player account</Link>
+          <div style={{ marginTop: 8 }}>
+            Just here to watch? <Link to="/tournaments" className="link-button">Browse as a viewer</Link>
+          </div>
           <div style={{ marginTop: 8 }}><Link to="/forgot-password" className="link-button">Forgot your password?</Link></div>
         </>
       }

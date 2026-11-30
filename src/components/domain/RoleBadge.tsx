@@ -1,6 +1,15 @@
 import { ROLE_LABELS } from '@/lib/permissions';
 import { MATCH_STATUS_LABELS } from '@/lib/matches';
-import type { AppRole, Fixture, InvitationStatus, Match, TournamentStatus, UserStatus } from '@/types';
+import type {
+  AppRole,
+  Fixture,
+  InvitationStatus,
+  Match,
+  PaymentStatus,
+  RegistrationStatus,
+  TournamentStatus,
+  UserStatus,
+} from '@/types';
 
 const ROLE_TONE: Record<AppRole, string> = {
   super_admin: 'badge-danger',
@@ -41,4 +50,14 @@ export function FixtureStatusBadge({ status }: { status: Fixture['status'] }) {
   const tone =
     status === 'in_progress' ? 'badge-success' : status === 'completed' ? 'badge-info' : status === 'cancelled' ? 'badge-danger' : 'badge-warning';
   return <span className={`badge ${tone}`}>{status.replace('_', ' ')}</span>;
+}
+
+export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
+  const tone = status === 'paid' ? 'badge-success' : status === 'failed' ? 'badge-danger' : 'badge-warning';
+  return <span className={`badge ${tone}`}>{status === 'paid' ? 'Payment verified' : status === 'failed' ? 'Payment failed' : 'Awaiting verification'}</span>;
+}
+
+export function RegistrationStatusBadge({ status }: { status: RegistrationStatus }) {
+  const tone = status === 'confirmed' ? 'badge-success' : status === 'rejected' ? 'badge-danger' : status === 'cancelled' ? '' : 'badge-info';
+  return <span className={`badge ${tone}`}>{status}</span>;
 }

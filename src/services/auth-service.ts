@@ -5,8 +5,8 @@ import type { AppUser } from '@/types';
 import { mapUser } from './mappers';
 
 /**
- * Creates the user's profile on first sign-in. The profile always starts as
- * `public_viewer`; staff roles can only be granted by the invitation RPCs.
+ * Ensures a profile for the signed-in user. Public signups become active
+ * `player` accounts; invited staff stay pending until the approver acts.
  */
 export async function ensureUserProfile(user: User): Promise<AppUser> {
   const supabase = getSupabase();
@@ -40,14 +40,19 @@ export async function signInWithGoogle(): Promise<void> {
   if (error) throw new Error(toFriendlyError(error));
 }
 
-export async function signUp(name: string, email: string, password: string): Promise<void> {
+export async function signUp(
+  name: string,
+  email: string,
+  password: string,
+): Promise<{ user: User | null; hasSession: boolean }> {
   const supabase = getSupabase();
-  const { error } = await supabase.auth.signUp({
+  const { data, error } = await supabase.auth.signUp({
     email: email.trim(),
     password,
     options: { data: { display_name: name.trim() } },
   });
   if (error) throw new Error(toFriendlyError(error));
+  return { user: data.user, hasSession: Boolean(data.session) };
 }
 
 export async function requestPasswordReset(email: string): Promise<void> {

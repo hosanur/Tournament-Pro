@@ -35,7 +35,9 @@ export type Permission =
   | 'invitations.manage'
   | 'settings.view'
   | 'settings.manage'
-  | 'audit.view';
+  | 'audit.view'
+  | 'registrations.view'
+  | 'registrations.manage';
 
 export type PermissionOverrides = Partial<Record<Permission, boolean>>;
 
@@ -46,6 +48,7 @@ export interface AppUser {
   photoURL: string | null;
   role: AppRole;
   status: UserStatus;
+  accountType?: 'staff' | 'player';
   permissionOverrides: PermissionOverrides;
   tournamentIds: string[];
   createdAt: AppTimestamp;
@@ -96,9 +99,74 @@ export interface Tournament {
   endDate: AppTimestamp;
   status: TournamentStatus;
   visibility: Visibility;
+  entryFee: number;
+  maxParticipants: number;
+  registrationOpen: boolean;
+  registrationDeadline?: AppTimestamp;
   createdBy: string;
   createdAt: AppTimestamp;
   updatedAt: AppTimestamp;
+}
+
+export type PaymentStatus = 'pending' | 'paid' | 'failed';
+export type RegistrationStatus = 'pending' | 'confirmed' | 'rejected' | 'cancelled';
+export type PaymentMethod = 'bKash' | 'Nagad' | 'Rocket' | 'Bank Transfer' | 'Bank Card';
+
+export interface Registration {
+  id: string;
+  registrationCode: string;
+  tournamentId: string;
+  userId: string;
+  teamName: string;
+  captainName: string;
+  phone: string;
+  email: string;
+  teamMembers: string;
+  gameId: string;
+  paymentMethod: PaymentMethod;
+  paymentNumber: string;
+  transactionId: string;
+  screenshotPath: string | null;
+  amount: number;
+  status: RegistrationStatus;
+  paymentStatus: PaymentStatus;
+  paymentVerifiedAt?: AppTimestamp;
+  reviewedAt?: AppTimestamp;
+  rejectionReason?: string;
+  version: number;
+  createdAt: AppTimestamp;
+  updatedAt: AppTimestamp;
+}
+
+export interface SlotInfo {
+  tournamentId: string;
+  entryFee: number;
+  maxParticipants: number;
+  taken: number;
+  availableSlots: number | null;
+  registrationOpen: boolean;
+  registrationDeadline?: AppTimestamp;
+  isOpen: boolean;
+}
+
+export interface RegistrationStats {
+  total: number;
+  pending: number;
+  confirmed: number;
+  rejected: number;
+  cancelled: number;
+  paymentPending: number;
+  paymentPaid: number;
+  paymentFailed: number;
+  verifiedRevenue: number;
+  confirmedRevenue: number;
+  byTournament: {
+    tournamentId: string;
+    tournamentName: string;
+    registrations: number;
+    confirmed: number;
+    revenue: number;
+  }[];
 }
 
 export interface Fixture {
