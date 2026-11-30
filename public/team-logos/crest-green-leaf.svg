@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Green leaf crest">
+  <defs>
+    <linearGradient id="greenLeafBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4ade80" />
+      <stop offset="1" stop-color="#0b6b3a" />
+    </linearGradient>
+  </defs>
+  <path d="M64 5l51 30v58l-51 30-51-30V35z" fill="url(#greenLeafBg)" stroke="#d1fae5" stroke-width="5" />
+  <path d="M64 25c20 8 30 24 30 44 0 14-9 26-22 34-4-14-14-25-28-32 9-3 17-8 22-15-8 3-17 4-26 2 6-13 13-24 24-33z" fill="#fff" />
+  <path d="M64 103c-2-18 4-34 20-48" fill="none" stroke="#0b6b3a" stroke-width="5" stroke-linecap="round" />
+</svg>

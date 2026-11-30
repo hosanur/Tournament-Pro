@@ -1,5 +1,6 @@
 import { ArrowLeftRight, Clock3, Flag, Radio } from 'lucide-react';
 import { LoadingBlock } from '@/components/ui/Feedback';
+import { TeamLogo } from '@/components/domain/TeamLogo';
 import { useMatchClock } from '@/hooks/useMatchClock';
 import { useMatchEvents, useMatchStatistics } from '@/hooks/useDomainData';
 import {
@@ -45,6 +46,7 @@ export function MatchLiveDetails({
   const teamName = (id: string) =>
     teams.find((team) => team.id === id)?.name
       ?? (id === match.teamAId ? match.teamA : id === match.teamBId ? match.teamB : 'Team');
+  const teamFor = (id?: string) => (id ? teams.find((team) => team.id === id) : undefined);
 
   const renderStats = () => {
     if (statsLoading) return <LoadingBlock rows={2} />;
@@ -54,7 +56,10 @@ export function MatchLiveDetails({
       <div className="grid-2">
         {sides.map((teamId) => (
           <div key={teamId} className="glass-subtle" style={{ padding: 14, borderRadius: 16 }}>
-            <strong style={{ display: 'block', marginBottom: 10, fontSize: '0.88rem' }}>{teamName(teamId)}</strong>
+            <div className="row" style={{ gap: 8, marginBottom: 10 }}>
+              <TeamLogo team={teamFor(teamId)} name={teamName(teamId)} size={26} />
+              <strong style={{ fontSize: '0.88rem' }}>{teamName(teamId)}</strong>
+            </div>
             <div className="stack" style={{ gap: 6 }}>
               {statLabels.map(([key, label]) => (
                 <div key={key} className="row-between" style={{ fontSize: '0.78rem' }}>
@@ -87,7 +92,10 @@ export function MatchLiveDetails({
                   <ArrowLeftRight size={12} /> {playerName(event.relatedPlayerId)}
                 </span>
               )}
-              <span className="faint" style={{ fontSize: '0.74rem' }}>{teamName(event.teamId)}</span>
+              <span className="row faint" style={{ gap: 5, fontSize: '0.74rem' }}>
+                <TeamLogo team={teamFor(event.teamId)} name={teamName(event.teamId)} size={18} />
+                {teamName(event.teamId)}
+              </span>
               {event.note && <span className="faint" style={{ fontSize: '0.74rem' }}>· {event.note}</span>}
             </span>
             <span className="faint" style={{ fontSize: '0.7rem', fontVariantNumeric: 'tabular-nums' }}>

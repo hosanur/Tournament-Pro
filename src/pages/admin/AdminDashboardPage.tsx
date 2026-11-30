@@ -19,9 +19,11 @@ import {
 import { GlassCard, PageHeader, SectionTitle } from '@/components/ui/common';
 import { LoadingBlock } from '@/components/ui/Feedback';
 import { PermissionGate } from '@/components/auth/RouteGuards';
-import { RoleBadge } from '@/components/domain/RoleBadge';
+import { MatchStatusBadge, RoleBadge } from '@/components/domain/RoleBadge';
+import { TeamLogo } from '@/components/domain/TeamLogo';
 import { PERMISSION_LABELS, ROLE_DESCRIPTIONS, ROLE_LABELS, hasPermission } from '@/lib/permissions';
 import { toFriendlyError } from '@/lib/errors';
+import { formatScore } from '@/lib/matches';
 import {
   useAllTournaments,
   useAnnouncements,
@@ -68,6 +70,9 @@ export function AdminDashboardPage() {
   const permissions = profile
     ? (Object.keys(PERMISSION_LABELS) as Permission[]).filter((permission) => hasPermission(profile, permission))
     : [];
+
+  const liveMatches = matches.filter((match) => match.status === 'live');
+  const teamFor = (id?: string) => (id ? teams.find((team) => team.id === id) : undefined);
 
   const liveCards = [
     { label: 'Tournaments', value: tournaments.length, loading: tournamentsLoading, icon: Trophy },
@@ -124,6 +129,46 @@ export function AdminDashboardPage() {
             );
           })}
         </div>
+      </GlassCard>
+
+      <GlassCard>
+        <SectionTitle
+          title="Live now"
+          subtitle={liveMatches.length === 0 ? 'No match is live right now.' : `${liveMatches.length} match${liveMatches.length === 1 ? '' : 'es'} on the pitch.`}
+          action={<Link to="/admin/matches" className="link-button row" style={{ gap: 6, fontSize: '0.82rem' }}>All matches <ArrowUpRight size={14} /></Link>}
+        />
+        {liveMatches.length === 0 ? (
+          <p className="muted" style={{ margin: 0, fontSize: '0.86rem' }}>
+            Open a match from <Link to="/admin/matches" className="link-button">Live matches &amp; scores</Link> and start its clock to see it here with live scores.
+          </p>
+        ) : (
+          <div className="grid-2">
+            {liveMatches.slice(0, 4).map((match) => (
+              <Link
+                key={match.id}
+                to={`/admin/matches/${match.id}/control`}
+                className="glass-subtle"
+                style={{ display: 'block', padding: 14, borderRadius: 16 }}
+              >
+                <div className="row-between" style={{ gap: 8, marginBottom: 10 }}>
+                  <span className="eyebrow">{match.title || 'Live match'}</span>
+                  <MatchStatusBadge status={match.status} />
+                </div>
+                <div className="row-between" style={{ gap: 10 }}>
+                  <div className="row" style={{ gap: 8, flex: 1, minWidth: 0 }}>
+                    <TeamLogo team={teamFor(match.teamAId)} name={match.teamA} size={32} />
+                    <strong style={{ fontSize: '0.88rem' }}>{match.teamA || 'Team A'}</strong>
+                  </div>
+                  <strong style={{ fontSize: '1.35rem', fontVariantNumeric: 'tabular-nums' }}>{formatScore(match)}</strong>
+                  <div className="row" style={{ gap: 8, flex: 1, minWidth: 0, justifyContent: 'flex-end' }}>
+                    <strong style={{ fontSize: '0.88rem', textAlign: 'right' }}>{match.teamB || 'Team B'}</strong>
+                    <TeamLogo team={teamFor(match.teamBId)} name={match.teamB} size={32} />
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
       </GlassCard>
 
       <div className="grid-2">

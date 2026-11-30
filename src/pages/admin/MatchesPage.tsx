@@ -6,6 +6,7 @@ import { EmptyState, ErrorState, LoadingBlock } from '@/components/ui/Feedback';
 import { ConfirmDialog, Modal } from '@/components/ui/Modal';
 import { PermissionGate } from '@/components/auth/RouteGuards';
 import { MatchStatusBadge } from '@/components/domain/RoleBadge';
+import { TeamLogo } from '@/components/domain/TeamLogo';
 import { useAllTournaments, useFixtures, useMatches, useTeams } from '@/hooks/useDomainData';
 import { useMatchClock } from '@/hooks/useMatchClock';
 import { toFriendlyError } from '@/lib/errors';
@@ -39,6 +40,7 @@ export function MatchesPage() {
   );
   const tournamentFixtures = fixtures.filter((fixture) => fixture.tournamentId === form.tournamentId);
   const tournamentTeams = teams.filter((team) => team.tournamentId === form.tournamentId);
+  const teamFor = (id?: string) => (id ? teams.find((team) => team.id === id) : undefined);
 
   const openCreate = () => {
     setEditingId(null);
@@ -146,7 +148,15 @@ export function MatchesPage() {
                   <tr key={match.id}>
                     <td><strong style={{ fontSize: '0.88rem' }}>{match.title || 'Untitled match'}</strong></td>
                     <td className="muted">{tournaments.find((item) => item.id === match.tournamentId)?.name ?? '—'}</td>
-                    <td className="muted">{match.teamA || 'Team A'} vs {match.teamB || 'Team B'}</td>
+                    <td className="muted">
+                      <span className="row" style={{ gap: 6 }}>
+                        <TeamLogo team={teamFor(match.teamAId)} name={match.teamA} size={20} />
+                        {match.teamA || 'Team A'}
+                        <span className="faint">vs</span>
+                        <TeamLogo team={teamFor(match.teamBId)} name={match.teamB} size={20} />
+                        {match.teamB || 'Team B'}
+                      </span>
+                    </td>
                     <td style={{ fontVariantNumeric: 'tabular-nums' }}>{formatScore(match)}</td>
                     <td className="muted"><MatchClockChip match={match} /></td>
                     <td><MatchStatusBadge status={match.status} /></td>

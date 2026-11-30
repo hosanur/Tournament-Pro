@@ -4,8 +4,10 @@ import { PageHeader } from '@/components/ui/common';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/ui/Feedback';
 import { ConfirmDialog, Modal } from '@/components/ui/Modal';
 import { PermissionGate } from '@/components/auth/RouteGuards';
+import { TeamLogo } from '@/components/domain/TeamLogo';
 import { useAllTournaments, usePlayers, useTeams } from '@/hooks/useDomainData';
 import { toFriendlyError } from '@/lib/errors';
+import { TEAM_LOGO_PRESETS, isPresetTeamLogo } from '@/lib/team-logos';
 import {
   createTeam,
   deleteTeam,
@@ -18,6 +20,7 @@ import {
 } from '@/services/database-service';
 import { useAuth } from '@/store/AuthProvider';
 import { useToast } from '@/store/ToastProvider';
+import logoStyles from '@/styles/team-logos.module.css';
 import type { Team } from '@/types';
 
 const emptyInput: TeamInput = { tournamentId: '', name: '', description: '', logoUrl: '' };
@@ -97,6 +100,12 @@ export function TeamsPage() {
     setInput({ ...input, logoUrl: '' });
   };
 
+  const choosePreset = (src: string) => {
+    setSelectedLogo(null);
+    setLogoPreview(null);
+    setInput((current) => ({ ...current, logoUrl: src }));
+  };
+
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (!input.tournamentId) {
@@ -147,7 +156,7 @@ export function TeamsPage() {
       <PageHeader
         eyebrow="Competition"
         title="Teams"
-        description="Add teams with uploaded logos. Names and logos sync to fixtures, matches and public tournament pages in realtime."
+        description="Add teams with an uploaded logo or a ready-made crest. Names and logos sync to fixtures, matches, live scores and the public site in realtime."
         actions={
           <PermissionGate permission="teams.manage">
             <button type="button" className="btn btn-primary" onClick={openCreate} disabled={tournaments.length === 0}>
@@ -169,7 +178,7 @@ export function TeamsPage() {
         ) : error ? (
           <ErrorState message={error} />
         ) : teams.length === 0 ? (
-          <EmptyState icon={<UsersRound size={26} />} title="No teams yet" description="Add a team with a logo and it will appear on players, matches and public tournament pages." />
+          <EmptyState icon={<UsersRound size={26} />} title="No teams yet" description="Add a team with an uploaded logo or one of the ready-made crests and it will appear on players, matches and public tournament pages." />
         ) : (
           <div className="table-wrap">
             <table className="table">
@@ -181,11 +190,7 @@ export function TeamsPage() {
                   <tr key={team.id}>
                     <td>
                       <div className="row" style={{ gap: 10 }}>
-                        {team.logoUrl ? (
-                          <img src={team.logoUrl} alt={`${team.name} logo`} style={{ width: 30, height: 30, borderRadius: '50%', objectFit: 'cover' }} />
-                        ) : (
-                          <span className="avatar avatar-sm">{team.name.slice(0, 2).toUpperCase()}</span>
-                        )}
+                        <TeamLogo team={team} size={30} />
                         <div>
                           <strong style={{ fontSize: '0.9rem' }}>{team.name}</strong>
                           {team.description && <span className="muted" style={{ display: 'block', fontSize: '0.78rem' }}>{team.description}</span>}
@@ -264,9 +269,11 @@ export function TeamsPage() {
                   style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover', flex: 'none' }}
                 />
                 <div style={{ minWidth: 0 }}>
-                  <strong style={{ fontSize: '0.84rem' }}>{selectedLogo?.name ?? 'Current logo'}</strong>
+                  <strong style={{ fontSize: '0.84rem' }}>
+                    {selectedLogo?.name ?? (isPresetTeamLogo(input.logoUrl) ? 'Ready-made crest' : 'Current logo')}
+                  </strong>
                   <span className="faint" style={{ display: 'block', fontSize: '0.74rem', overflowWrap: 'anywhere' }}>
-                    {selectedLogo ? 'Ready to upload' : 'Using this image'}
+                    {selectedLogo ? 'Ready to upload' : isPresetTeamLogo(input.logoUrl) ? 'Built-in logo selected' : 'Using this image'}
                   </span>
                 </div>
               </div>
@@ -275,6 +282,31 @@ export function TeamsPage() {
               </button>
             </div>
           )}
+
+          <div className="field">
+            <label>Ready-made logos</label>
+            <span className="faint" style={{ fontSize: '0.74rem' }}>
+              No logo to upload? Pick one of 10 built-in crests.
+            </span>
+            <div className={logoStyles.grid} role="group" aria-label="Ready-made team logos">
+              {TEAM_LOGO_PRESETS.map((preset) => {
+                const selected = input.logoUrl === preset.src;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`${logoStyles.option}${selected ? ` ${logoStyles.selected}` : ''}`}
+                    onClick={() => choosePreset(preset.src)}
+                    aria-pressed={selected}
+                    title={preset.label}
+                    disabled={saving}
+                  >
+                    <img src={preset.src} alt={preset.label} />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <div className="field">
             <label htmlFor="team-logo">Or paste a logo URL</label>

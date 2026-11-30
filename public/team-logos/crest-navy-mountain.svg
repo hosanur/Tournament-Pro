@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Navy mountain crest">
+  <defs>
+    <linearGradient id="navyMountainBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#60a5fa" />
+      <stop offset="1" stop-color="#172554" />
+    </linearGradient>
+  </defs>
+  <circle cx="64" cy="64" r="57" fill="url(#navyMountainBg)" stroke="#dbeafe" stroke-width="5" />
+  <circle cx="64" cy="64" r="46" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="3" />
+  <path d="M18 88l26-34 15 20 12-15 39 29z" fill="#fff" />
+  <path d="M44 54l8-10 9 12-9-4z" fill="#bfdbfe" />
+  <path d="M59 74l12-15 10 13-10-4z" fill="#bfdbfe" />
+  <path d="M64 22l4 8 9 1-7 6 2 9-8-4-8 4 2-9-7-6 9-1z" fill="#fde68a" />
+</svg>

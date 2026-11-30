@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Golden sun crest">
+  <defs>
+    <linearGradient id="goldSunBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fde68a" />
+      <stop offset="1" stop-color="#d97706" />
+    </linearGradient>
+  </defs>
+  <circle cx="64" cy="64" r="57" fill="url(#goldSunBg)" stroke="#3b2a08" stroke-width="5" />
+  <g fill="#3b2a08">
+    <path d="M64 14l7 20h-14z" />
+    <path d="M64 114l-7-20h14z" />
+    <path d="M14 64l20-7v14z" />
+    <path d="M114 64l-20 7V57z" />
+    <path d="M29 29l18 10-10 10z" />
+    <path d="M99 99L81 89l10-10z" />
+    <path d="M99 29L89 47 79 37z" />
+    <path d="M29 99l10-18 10 10z" />
+  </g>
+  <circle cx="64" cy="64" r="27" fill="#fff7ed" stroke="#3b2a08" stroke-width="5" />
+  <circle cx="64" cy="64" r="10" fill="#3b2a08" />
+</svg>

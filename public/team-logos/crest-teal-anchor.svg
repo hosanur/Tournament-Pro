@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Teal anchor crest">
+  <defs>
+    <linearGradient id="tealAnchorBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2dd4bf" />
+      <stop offset="1" stop-color="#0f766e" />
+    </linearGradient>
+  </defs>
+  <path d="M64 5l49 14v37c0 31-19 53-49 67C35 109 15 87 15 56V19z" fill="url(#tealAnchorBg)" stroke="#ccfbf1" stroke-width="5" />
+  <g fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round">
+    <circle cx="64" cy="38" r="8" />
+    <path d="M64 48v50" />
+    <path d="M46 62h36" />
+    <path d="M34 78c2 17 14 27 30 30 16-3 28-13 30-30" />
+  </g>
+</svg>

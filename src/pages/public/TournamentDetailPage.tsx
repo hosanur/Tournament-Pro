@@ -4,6 +4,7 @@ import { GlassCard, SectionTitle } from '@/components/ui/common';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/ui/Feedback';
 import { FixtureStatusBadge, MatchStatusBadge, TournamentStatusBadge } from '@/components/domain/RoleBadge';
 import { MatchLiveDetails } from '@/components/domain/MatchLiveDetails';
+import { TeamLogo } from '@/components/domain/TeamLogo';
 import {
   useAnnouncements,
   useTournament,
@@ -39,6 +40,7 @@ export function TournamentDetailPage() {
   }
 
   const orderedMatches = [...matches].sort((a, b) => statusRank[a.status] - statusRank[b.status]);
+  const teamFor = (teamId?: string) => (teamId ? teams.find((team) => team.id === teamId) : undefined);
   const visibleAnnouncements = sortAnnouncements(
     announcements.filter(
       (announcement) => announcement.published && (!announcement.tournamentId || announcement.tournamentId === id),
@@ -96,11 +98,7 @@ export function TournamentDetailPage() {
             <GlassCard key={team.id} style={{ padding: 20 }}>
               <div className="row-between wrap" style={{ marginBottom: 12 }}>
                 <div className="row" style={{ gap: 10 }}>
-                  {team.logoUrl ? (
-                    <img src={team.logoUrl} alt={`${team.name} logo`} style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover' }} />
-                  ) : (
-                    <span className="avatar">{team.name.slice(0, 2).toUpperCase()}</span>
-                  )}
+                  <TeamLogo team={team} size={34} />
                   <div>
                     <strong>{team.name}</strong>
                     {captain && <span className="row faint" style={{ fontSize: '0.74rem', gap: 4 }}><Crown size={12} /> Captain: {captain.displayName}</span>}
@@ -189,16 +187,22 @@ export function TournamentDetailPage() {
                   <MatchStatusBadge status={match.status} />
                 </div>
                 <div className="row-between" style={{ gap: 16, alignItems: 'center' }}>
-                  <div style={{ flex: 1 }}>
-                    <strong style={{ display: 'block' }}>{match.teamA || 'Team A'}</strong>
-                    <span className="faint" style={{ fontSize: '0.72rem' }}>Team A</span>
+                  <div className="row" style={{ flex: 1, gap: 10 }}>
+                    <TeamLogo team={teamFor(match.teamAId)} name={match.teamA} size={42} />
+                    <div style={{ minWidth: 0 }}>
+                      <strong style={{ display: 'block' }}>{match.teamA || 'Team A'}</strong>
+                      <span className="faint" style={{ fontSize: '0.72rem' }}>Team A</span>
+                    </div>
                   </div>
                   <div style={{ fontSize: '2.1rem', fontWeight: 800, fontVariantNumeric: 'tabular-nums', minWidth: 112, textAlign: 'center' }}>
                     {formatScore(match)}
                   </div>
-                  <div style={{ flex: 1, textAlign: 'right' }}>
-                    <strong style={{ display: 'block' }}>{match.teamB || 'Team B'}</strong>
-                    <span className="faint" style={{ fontSize: '0.72rem' }}>Team B</span>
+                  <div className="row" style={{ flex: 1, gap: 10, justifyContent: 'flex-end' }}>
+                    <div style={{ minWidth: 0, textAlign: 'right' }}>
+                      <strong style={{ display: 'block' }}>{match.teamB || 'Team B'}</strong>
+                      <span className="faint" style={{ fontSize: '0.72rem' }}>Team B</span>
+                    </div>
+                    <TeamLogo team={teamFor(match.teamBId)} name={match.teamB} size={42} />
                   </div>
                 </div>
                 <div className="divider" style={{ margin: '16px 0 12px' }} />
@@ -246,9 +250,15 @@ export function TournamentDetailPage() {
                     <tr key={fixture.id}>
                       <td><strong style={{ fontSize: '0.86rem' }}>{fixture.title}</strong></td>
                       <td className="muted">
-                        {fixture.teamAId && fixture.teamBId
-                          ? `${teams.find((team) => team.id === fixture.teamAId)?.name ?? 'TBD'} vs ${teams.find((team) => team.id === fixture.teamBId)?.name ?? 'TBD'}`
-                          : '—'}
+                        {fixture.teamAId && fixture.teamBId ? (
+                          <span className="row" style={{ gap: 6 }}>
+                            <TeamLogo team={teamFor(fixture.teamAId)} size={20} />
+                            {teamFor(fixture.teamAId)?.name ?? 'TBD'}
+                            <span className="faint">vs</span>
+                            <TeamLogo team={teamFor(fixture.teamBId)} size={20} />
+                            {teamFor(fixture.teamBId)?.name ?? 'TBD'}
+                          </span>
+                        ) : '—'}
                       </td>
                       <td className="muted">
                         {fixture.groupLabel ? `Group ${fixture.groupLabel}` : fixture.stage || '—'}

@@ -11,9 +11,11 @@ A complete, production-oriented tournament management system built on React + Ty
 | Public site | Anonymous browsing of published tournaments, fixtures, live matches, results, teams, player rosters, captains, announcements and editable website content |
 | Admin console | One dashboard with control links and live counters for every management area |
 | Tournaments | Create/edit/delete events, status and public/private visibility |
-| Teams & players | Team CRUD with image upload to Supabase Storage, roster CRUD, jersey/position/status, one captain per team through an atomic audited RPC |
+| Teams & players | Team CRUD with image upload to Supabase Storage or one of 10 built-in crests for teams without a logo, initials fallback, roster CRUD, jersey/position/status, one captain per team through an atomic audited RPC |
 | Fixtures & matches | Full fixture and match CRUD (create/edit/delete), tournament-linked teams, and a dedicated live control desk for the full clock lifecycle |
 | Live match control | Start/pause/resume, half-time, second half, full-time and cancel; goals, own goals, penalties, cards and substitutions with player/team/time/operator audit records; atomic event edits/deletes with automatic score and statistics recalculation; idempotency keys, duplicate guards and optimistic version checks |
+| Live alerts | Realtime top-right notifications for every goal, card and substitution, showing the team crest and name, player, minute and current score; auto-dismiss, operator self-skip and a public live-scoreboard link |
+| Team logos everywhere | The same crest renders on the homepage match center, public live cards, tournament matches/fixtures/teams, admin match tables, the dashboard "Live now" panel and live event rows |
 | Fixture engine | Configurable League, Group Stage, Group Stage + Knockout and Knockout formats, seeded draws, manual assignment, round-robin, brackets, auto-qualification, preview/validation and audited publish/edit/delete RPCs |
 | Announcements | Site-wide or tournament-specific notices, drafts, publishing and pinning |
 | Website content | Key/value content blocks with audited create, edit and delete; hero, about, banner and footer text are all DB-backed |
@@ -21,7 +23,7 @@ A complete, production-oriented tournament management system built on React + Ty
 | Roles | Super Admin, Tournament Admin, Fixture Manager, Match Operator, Public Viewer with Active, Pending and Suspended account states |
 | Permissions | Role matrix plus per-user grants/denies mirrored in client guards, Postgres RLS and RPCs; Super Admin is unconditional |
 | Security | RLS on every table, `SECURITY DEFINER` RPCs for privileged writes, audit logs, last-super-admin protection, invite email lock, single-email approval guard |
-| Realtime | Live subscriptions for users, invitations, tournaments, teams, players, fixtures, matches, match events/statistics, announcements, content and audit logs |
+| Realtime | Live subscriptions for users, invitations, tournaments, teams, players, fixtures, matches, match events/statistics, announcements, content and audit logs, plus a global new-event channel that powers live goal/card/substitution alerts |
 | Testing | Permission-matrix, fixture-engine, match-operation and live-control unit tests with Vitest (25 tests), TypeScript typecheck and production build |
 
 ## Quick start

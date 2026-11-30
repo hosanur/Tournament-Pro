@@ -4,6 +4,7 @@ import { GlassCard, PageHeader, SectionTitle } from '@/components/ui/common';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/ui/Feedback';
 import { MatchStatusBadge } from '@/components/domain/RoleBadge';
 import { MatchLiveDetails } from '@/components/domain/MatchLiveDetails';
+import { TeamLogo } from '@/components/domain/TeamLogo';
 import { useAnnouncements, useMatches, usePlayers, usePublicTournaments, useTeams } from '@/hooks/useDomainData';
 import { sortAnnouncements } from '@/lib/content';
 import { formatDateTime } from '@/lib/format';
@@ -30,6 +31,7 @@ export function LiveMatchesPage() {
   const finals = published.filter((match) => match.status === 'completed');
 
   const tournamentName = (id: string) => tournaments.find((tournament) => tournament.id === id)?.name ?? 'Tournament';
+  const teamFor = (id?: string) => (id ? teams.find((team) => team.id === id) : undefined);
   const siteNotice = sortAnnouncements(announcements).find(
     (announcement) => announcement.published && !announcement.tournamentId,
   );
@@ -46,7 +48,15 @@ export function LiveMatchesPage() {
               <tr key={match.id}>
                 <td><strong style={{ fontSize: '0.86rem' }}>{match.title || 'Match'}</strong></td>
                 <td className="muted">{tournamentName(match.tournamentId)}</td>
-                <td className="muted">{match.teamA || 'Team A'} vs {match.teamB || 'Team B'}</td>
+                <td className="muted">
+                  <span className="row" style={{ gap: 6 }}>
+                    <TeamLogo team={teamFor(match.teamAId)} name={match.teamA} size={20} />
+                    {match.teamA || 'Team A'}
+                    <span className="faint">vs</span>
+                    <TeamLogo team={teamFor(match.teamBId)} name={match.teamB} size={20} />
+                    {match.teamB || 'Team B'}
+                  </span>
+                </td>
                 <td style={{ fontVariantNumeric: 'tabular-nums' }}>{formatScore(match)}</td>
                 <td className="muted" style={{ fontSize: '0.8rem' }}>{formatDateTime(match.updatedAt)}</td>
                 <td><Link to={`/tournaments/${match.tournamentId}`} className="link-button row" style={{ fontSize: '0.8rem' }}>Details <ArrowRight size={13} /></Link></td>
@@ -111,16 +121,22 @@ export function LiveMatchesPage() {
                       <MatchStatusBadge status={match.status} />
                     </div>
                     <div className="row-between" style={{ gap: 16, alignItems: 'center' }}>
-                      <div style={{ flex: 1 }}>
-                        <strong style={{ display: 'block', fontSize: '1.05rem' }}>{match.teamA || 'Team A'}</strong>
-                        <span className="faint" style={{ fontSize: '0.72rem' }}>Team A</span>
+                      <div className="row" style={{ flex: 1, gap: 10 }}>
+                        <TeamLogo team={teamFor(match.teamAId)} name={match.teamA} size={46} />
+                        <div style={{ minWidth: 0 }}>
+                          <strong style={{ display: 'block', fontSize: '1.05rem' }}>{match.teamA || 'Team A'}</strong>
+                          <span className="faint" style={{ fontSize: '0.72rem' }}>Team A</span>
+                        </div>
                       </div>
                       <div style={{ fontSize: '2.4rem', fontWeight: 800, fontVariantNumeric: 'tabular-nums', minWidth: 120, textAlign: 'center' }}>
                         {formatScore(match)}
                       </div>
-                      <div style={{ flex: 1, textAlign: 'right' }}>
-                        <strong style={{ display: 'block', fontSize: '1.05rem' }}>{match.teamB || 'Team B'}</strong>
-                        <span className="faint" style={{ fontSize: '0.72rem' }}>Team B</span>
+                      <div className="row" style={{ flex: 1, gap: 10, justifyContent: 'flex-end' }}>
+                        <div style={{ minWidth: 0, textAlign: 'right' }}>
+                          <strong style={{ display: 'block', fontSize: '1.05rem' }}>{match.teamB || 'Team B'}</strong>
+                          <span className="faint" style={{ fontSize: '0.72rem' }}>Team B</span>
+                        </div>
+                        <TeamLogo team={teamFor(match.teamBId)} name={match.teamB} size={46} />
                       </div>
                     </div>
                     <div className="divider" style={{ margin: '18px 0 12px' }} />

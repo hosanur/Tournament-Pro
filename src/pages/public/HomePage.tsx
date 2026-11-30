@@ -2,12 +2,14 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarDays, Megaphone, Radio, ShieldCheck, Sparkles, Trophy, UsersRound } from 'lucide-react';
 import { EmptyState, LoadingBlock } from '@/components/ui/Feedback';
 import { MatchStatusBadge, TournamentStatusBadge } from '@/components/domain/RoleBadge';
+import { TeamLogo } from '@/components/domain/TeamLogo';
 import {
   useAnnouncements,
   useFixtures,
   useMatches,
   usePublicTournaments,
   useSiteContent,
+  useTeams,
 } from '@/hooks/useDomainData';
 import { contentValue, sortAnnouncements } from '@/lib/content';
 import { formatDate, formatDateTime, toDate } from '@/lib/format';
@@ -37,6 +39,7 @@ export function HomePage() {
   const { data: tournaments, loading } = usePublicTournaments();
   const { data: matches } = useMatches();
   const { data: fixtures } = useFixtures();
+  const { data: teams } = useTeams();
   const { data: announcements } = useAnnouncements();
   const { data: content } = useSiteContent();
   const { profile } = useAuth();
@@ -44,6 +47,7 @@ export function HomePage() {
 
   const publicTournamentIds = new Set(tournaments.map((tournament) => tournament.id));
   const fixtureById = new Map(fixtures.map((fixture) => [fixture.id, fixture]));
+  const teamById = new Map(teams.map((team) => [team.id, team]));
   const publicMatches = matches.filter(
     (match) => publicTournamentIds.has(match.tournamentId) && match.status !== 'cancelled',
   );
@@ -125,11 +129,17 @@ export function HomePage() {
               </p>
             ) : featuredMatches.map((match) => {
               const fixture = match.fixtureId ? fixtureById.get(match.fixtureId) : undefined;
+              const teamA = match.teamAId ? teamById.get(match.teamAId) : undefined;
+              const teamB = match.teamBId ? teamById.get(match.teamBId) : undefined;
               return (
                 <div key={match.id} className="glass-subtle row-between" style={{ padding: '14px 16px', borderRadius: 16, gap: 12 }}>
                   <div className="stack" style={{ gap: 3 }}>
-                    <span style={{ fontSize: '0.88rem', fontWeight: 600 }}>
-                      {match.teamA || 'Team A'} vs {match.teamB || 'Team B'}
+                    <span className="row" style={{ gap: 7, fontSize: '0.88rem', fontWeight: 600, flexWrap: 'wrap' }}>
+                      <TeamLogo team={teamA} name={match.teamA} size={24} />
+                      {match.teamA || 'Team A'}
+                      <span className="faint" style={{ fontWeight: 500 }}>vs</span>
+                      <TeamLogo team={teamB} name={match.teamB} size={24} />
+                      {match.teamB || 'Team B'}
                     </span>
                     <span className="faint" style={{ fontSize: '0.72rem' }}>
                       {match.title || 'Match'}

@@ -232,6 +232,50 @@ export const subscribeToMatchEvents = (
     onError,
   );
 
+/** Fires only for newly inserted match events, for live alerts. */
+export function subscribeToNewMatchEvents(
+  onEvent: (event: MatchEvent) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  const supabase = getSupabase();
+  const channel = supabase
+    .channel(`match-events-new-${crypto.randomUUID()}`)
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'match_events' },
+      (payload) => onEvent(mapMatchEvent(payload.new as Row)),
+    )
+    .subscribe((status) => {
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        onError?.(new Error('Live alerts are temporarily unavailable.'));
+      }
+    });
+  return () => {
+    void supabase.removeChannel(channel);
+  };
+}
+
+/** One-off reads used to describe a live alert without opening another collection subscription. */
+export async function getMatchSnapshot(id: string): Promise<Match | null> {
+  const { data, error } = await getSupabase().from('matches').select('*').eq('id', id).maybeSingle();
+  if (error) throw new Error(toFriendlyError(error));
+  return data ? mapMatch(data as Row) : null;
+}
+
+export async function getTeamSnapshot(id: string): Promise<Team | null> {
+  const { data, error } = await getSupabase().from('teams').select('*').eq('id', id).maybeSingle();
+  if (error) throw new Error(toFriendlyError(error));
+  return data ? mapTeam(data as Row) : null;
+}
+
+export async function getPlayerNameMap(ids: string[]): Promise<Record<string, string>> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (unique.length === 0) return {};
+  const { data, error } = await getSupabase().from('players').select('id, display_name').in('id', unique);
+  if (error) throw new Error(toFriendlyError(error));
+  return Object.fromEntries((data ?? []).map((row) => [String(row.id), String(row.display_name)]));
+}
+
 export const subscribeToMatchStatistics = (
   matchId: string,
   onData: (rows: MatchStatistics[]) => void,
