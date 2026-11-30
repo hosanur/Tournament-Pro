@@ -40,6 +40,7 @@ const emptyInput: TournamentInput = {
   visibility: 'public',
   entryFee: 0,
   maxParticipants: 0,
+  teamSize: 11,
   registrationOpen: false,
   registrationDeadline: '',
   areaId: '',
@@ -65,6 +66,7 @@ function toInput(tournament: Tournament): TournamentInput {
     visibility: tournament.visibility,
     entryFee: tournament.entryFee,
     maxParticipants: tournament.maxParticipants,
+    teamSize: tournament.teamSize,
     registrationOpen: tournament.registrationOpen,
     registrationDeadline: toDateTimeInput(tournament.registrationDeadline),
     areaId: tournament.areaId ?? '',
@@ -205,7 +207,7 @@ export function TournamentsAdminPage() {
                     <td>
                       <strong>{formatMoney(tournament.entryFee)}</strong>
                       <span className="faint" style={{ display: 'block', fontSize: '0.74rem', marginTop: 3 }}>
-                        {tournament.maxParticipants > 0 ? `${tournament.maxParticipants} slots` : 'Unlimited'} · {tournament.registrationOpen ? 'open' : 'closed'}
+                        {tournament.maxParticipants > 0 ? `${tournament.maxParticipants} slots` : 'Unlimited'} · {tournament.teamSize} players/team · {tournament.registrationOpen ? 'open' : 'closed'}
                       </span>
                     </td>
                     <td className="muted" style={{ fontSize: '0.82rem' }}>
@@ -363,6 +365,21 @@ export function TournamentsAdminPage() {
                 onChange={(event) => setInput({ ...input, maxParticipants: Number(event.target.value) })}
               />
               <span className="field-hint">0 means unlimited slots.</span>
+            </div>
+            <div className="field">
+              <label htmlFor="t-team-size"><UsersRound size={14} /> Players per team</label>
+              <input
+                id="t-team-size"
+                className="input"
+                type="number"
+                min="1"
+                max="30"
+                step="1"
+                value={input.teamSize}
+                onChange={(event) => setInput({ ...input, teamSize: Number(event.target.value) })}
+                required
+              />
+              <span className="field-hint">Guest form shows this many player boxes. The first player becomes captain.</span>
             </div>
           </div>
           <div className="grid-2">

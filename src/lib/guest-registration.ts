@@ -1,13 +1,12 @@
-import type { PaymentMethod, RegistrationContext } from '@/types';
+import type { PaymentMethod, RegistrationContext, TeamPlayer } from '@/types';
 
 /** Manual-transfer methods supported by the guest registration RPC. */
 export const GUEST_PAYMENT_METHODS: readonly PaymentMethod[] = ['bKash', 'Nagad', 'Rocket', 'Bank Transfer'];
 
 export interface GuestRegistrationValues {
-  playerName: string;
   phone: string;
   teamName: string;
-  gameId: string;
+  playerNames: string[];
   playerDetails: string;
   paymentMethod: PaymentMethod;
   transactionId: string;
@@ -23,13 +22,24 @@ export function availablePaymentMethods(context: RegistrationContext | null): Pa
   return GUEST_PAYMENT_METHODS.filter((method) => Boolean(context.paymentNumbers[method]?.trim()));
 }
 
+/** The first entered player is always the captain. */
+export function buildTeamPlayers(playerNames: string[]): TeamPlayer[] {
+  return playerNames
+    .map((name) => name.trim().replace(/\s+/g, ' '))
+    .filter(Boolean)
+    .map((name, index) => ({ name, isCaptain: index === 0 }));
+}
+
 /** Client-side parity with create_guest_registration; the RPC remains authoritative. */
-export function validateGuestRegistration(values: GuestRegistrationValues): string | null {
-  if (values.playerName.trim().length < 2) return 'Enter the player name.';
+export function validateGuestRegistration(values: GuestRegistrationValues, teamSize = 11): string | null {
+  const players = buildTeamPlayers(values.playerNames);
+  const firstBoxName = (values.playerNames[0] ?? '').trim().replace(/\s+/g, ' ');
+  if (firstBoxName.length < 2) return 'Enter the captain name in the first player box.';
+  if (players.some((player) => player.name.length < 2)) return 'Enter a full name in every player box you fill.';
+  if (players.length > teamSize) return `A team can have at most ${teamSize} players.`;
   if (!/^[0-9]{8,15}$/.test(phoneDigits(values.phone))) return 'Enter a valid phone number (8–15 digits).';
   if (values.teamName.trim().length < 2) return 'Enter the team name.';
-  if (values.gameId.trim().length < 2) return 'Enter a valid Game ID.';
-  if (values.playerDetails.trim().length < 3) return 'Add short player details so the organiser can identify you.';
+  if (values.playerDetails.trim().length < 3) return 'Add short squad details so the organiser can identify you.';
   if (!GUEST_PAYMENT_METHODS.includes(values.paymentMethod)) return 'Choose a supported payment method.';
   if (values.transactionId.trim().length < 4) return 'Enter the Transaction ID from your payment confirmation.';
   if (!values.screenshot) return 'Upload the payment screenshot.';

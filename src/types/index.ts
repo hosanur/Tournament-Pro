@@ -111,6 +111,8 @@ export interface Tournament {
   visibility: Visibility;
   entryFee: number;
   maxParticipants: number;
+  /** Number of player slots rendered on the guest registration form. */
+  teamSize: number;
   registrationOpen: boolean;
   registrationDeadline?: AppTimestamp;
   areaId?: string;
@@ -162,6 +164,11 @@ export interface Organizer {
   updatedAt: AppTimestamp;
 }
 
+export interface TeamPlayer {
+  name: string;
+  isCaptain: boolean;
+}
+
 export interface Registration {
   id: string;
   registrationCode: string;
@@ -178,7 +185,7 @@ export interface Registration {
   phoneDigits: string;
   email: string;
   teamMembers: string;
-  gameId: string;
+  teamPlayers: TeamPlayer[];
   paymentMethod: PaymentMethod;
   paymentNumber: string;
   transactionId: string;
@@ -223,6 +230,7 @@ export interface SlotInfo {
   maxParticipants: number;
   taken: number;
   availableSlots: number | null;
+  teamSize: number;
   registrationOpen: boolean;
   registrationDeadline?: AppTimestamp;
   isOpen: boolean;

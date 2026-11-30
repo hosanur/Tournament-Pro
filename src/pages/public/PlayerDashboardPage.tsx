@@ -186,7 +186,7 @@ export function PlayerDashboardPage() {
 
                 <div className="registration-meta">
                   <span><strong>Captain</strong> {registration.captainName}</span>
-                  <span><strong>Game ID</strong> {registration.gameId}</span>
+                  <span><strong>Squad</strong> {registration.teamPlayers.length ? registration.teamPlayers.map((player) => player.name).join(', ') : '—'}</span>
                   <span><strong>Phone</strong> {registration.phone}</span>
                   <span><strong>Method</strong> {registration.paymentMethod}</span>
                   <span><strong>TrxID</strong> {registration.transactionId}</span>

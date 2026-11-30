@@ -9,11 +9,11 @@ A complete, production-oriented tournament management system built on React + Ty
 | Area | Delivered |
 | --- | --- |
 | Public site | Anonymous browsing of published tournaments, fixtures, live matches, results, teams, player rosters, captains, announcements and editable website content |
-| Guest registration | Account-free signup with player/team/Game ID, payment method, Transaction ID and screenshot; status lookup with Registration ID + phone; resubmission after rejection |
+| Guest registration | Account-free signup with a separate box for each player, first player saved as captain, payment method, Transaction ID and screenshot; status lookup with Registration ID + phone; resubmission after rejection |
 | Areas & organizers | Multi-area model with per-organiser bKash/Nagad/Rocket/bank details, optional staff login link and scoped organizer desk |
 | Payments & revenue | Separate payment-attempt ledger, one-step backend verification, color-coded status, CSV exports and area/tournament revenue reports |
 | Admin console | One dashboard with control links and live counters for every management area |
-| Tournaments | Create/edit/delete events, status and public/private visibility |
+| Tournaments | Create/edit/delete events, status, public/private visibility and players per team (drives the guest form) |
 | Teams & players | Team CRUD with image upload to Supabase Storage or one of 10 built-in crests for teams without a logo, initials fallback, roster CRUD, jersey/position/status, player photo upload to Supabase Storage, Facebook profile-ID photo links, initials fallback for any broken image link, one captain per team through an atomic audited RPC |
 | Fixtures & matches | Full fixture and match CRUD (create/edit/delete), tournament-linked teams, and a dedicated live control desk for the full clock lifecycle |
 | Live match control | Start/pause/resume, half-time, second half, full-time and cancel; goals, own goals, penalties, cards and substitutions with player/team/time/operator audit records; atomic event edits/deletes with automatic score and statistics recalculation; idempotency keys, duplicate guards and optimistic version checks |
@@ -27,7 +27,7 @@ A complete, production-oriented tournament management system built on React + Ty
 | Permissions | Role matrix plus per-user grants/denies mirrored in client guards, Postgres RLS and RPCs; Super Admin is unconditional |
 | Security | RLS on every table, `SECURITY DEFINER` RPCs for privileged writes, audit logs, last-super-admin protection, invite email lock, single-email approval guard |
 | Realtime | Live subscriptions for users, invitations, tournaments, teams, players, fixtures, matches, match events/statistics, announcements, content and audit logs, plus a global new-event channel that powers live goal/card/substitution alerts |
-| Testing | Permission-matrix, fixture-engine, match-operation, live-control, player-photo and registration unit tests with Vitest (30 tests), TypeScript typecheck and production build |
+| Testing | Permission-matrix, fixture-engine, match-operation, live-control, player-photo and registration unit tests with Vitest (34 tests), TypeScript typecheck and production build |
 
 ## Quick start
 
@@ -89,7 +89,7 @@ Visitors need no account. `public_viewer` is the fallback role for signed-in acc
 
 The public flow is guest-first. A player never needs to sign up or sign in.
 
-1. Open **Register**, choose a published tournament and complete the guest form: player name, phone, team name, Game ID, player details, payment method, Transaction ID and screenshot.
+1. Open **Register**, choose a published tournament and complete the guest form: team name, phone, one box per player, squad notes, payment method, Transaction ID and screenshot. The number of player boxes comes from the tournament's **Players per team** setting (default 11); the first entered name becomes the captain and later boxes are optional.
 2. Payment numbers come from `get_registration_context(tournament_id)`, which reads only the organiser assigned to that tournament. No global payment setting is used.
 3. The browser uploads the screenshot to the private `payment-screenshots` bucket and calls `create_guest_registration`. The row is created as **pending**; the client cannot confirm it.
 4. The player is redirected to `/status?code=...&phone=...`. The status page accepts the same Registration ID + phone pair at any time and needs no password.

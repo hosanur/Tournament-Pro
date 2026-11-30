@@ -95,7 +95,8 @@ export function RegistrationsAdminPage() {
         registration.captainName,
         registration.phone,
         registration.email,
-        registration.gameId,
+        registration.captainName,
+        registration.teamPlayers.map((player) => player.name).join(' '),
         registration.transactionId,
       ].some((value) => value.toLowerCase().includes(query));
     });
@@ -202,7 +203,7 @@ export function RegistrationsAdminPage() {
                         {registration.registrationCode}
                       </span>
                       <span className="muted" style={{ display: 'block', fontSize: '0.76rem' }}>
-                        {registration.playerName} · {registration.gameId}{registration.isGuest ? ' · Guest' : ''}
+                        {registration.captainName || registration.playerName}{registration.isGuest ? ' · Guest' : ''}
                       </span>
                       <span className="muted" style={{ display: 'block', fontSize: '0.76rem' }}>
                         {registration.phone} · {registration.email}

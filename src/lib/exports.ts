@@ -1,6 +1,13 @@
 import type { PaymentRecord, Registration, RevenueReport, Tournament } from '@/types';
 import { formatDateTime, formatMoney } from './format';
 
+function squadNames(registration: Registration): string {
+  if (registration.teamPlayers.length > 0) {
+    return registration.teamPlayers.map((player) => (player.isCaptain ? `${player.name} (C)` : player.name)).join(', ');
+  }
+  return registration.teamMembers;
+}
+
 function escapeHtml(value: unknown): string {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -24,10 +31,6 @@ function downloadFile(filename: string, contents: string, mime: string) {
 
 /** Generates a self-contained receipt from server-owned registration data. */
 export function downloadReceipt(registration: Registration, tournament?: Tournament | null): void {
-  const members = registration.teamMembers
-    .split(/\r?\n/)
-    .map((member) => member.trim())
-    .filter(Boolean);
   const rows: [string, string][] = [
     ['Registration ID', registration.registrationCode],
     ['Tournament', tournament?.name ?? registration.tournamentId],
@@ -35,8 +38,7 @@ export function downloadReceipt(registration: Registration, tournament?: Tournam
     ['Captain', registration.captainName],
     ['Phone', registration.phone],
     ['Email', registration.email],
-    ['Game ID', registration.gameId],
-    ['Team members', members.length ? members.join(', ') : '—'],
+    ['Squad', squadNames(registration) || '—'],
     ['Payment method', registration.paymentMethod],
     ['Payment number', registration.paymentNumber || '—'],
     ['Transaction ID', registration.transactionId],
@@ -82,7 +84,7 @@ export function downloadRegistrationsCsv(
   const tournamentNames = new Map(tournaments.map((tournament) => [tournament.id, tournament.name]));
   const headers = [
     'Registration ID', 'Tournament', 'Team / Player', 'Captain', 'Phone', 'Email',
-    'Game ID', 'Team members', 'Payment method', 'Payment number', 'Transaction ID',
+    'Squad', 'Payment method', 'Payment number', 'Transaction ID',
     'Amount (BDT)', 'Payment status', 'Registration status', 'Submitted', 'Verified',
   ];
   const lines = registrations.map((registration) =>
@@ -93,8 +95,7 @@ export function downloadRegistrationsCsv(
       registration.captainName,
       registration.phone,
       registration.email,
-      registration.gameId,
-      registration.teamMembers,
+      squadNames(registration),
       registration.paymentMethod,
       registration.paymentNumber,
       registration.transactionId,

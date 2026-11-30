@@ -6,7 +6,7 @@ import {
   CheckCircle2,
   Copy,
   CreditCard,
-  Gamepad2,
+  Crown,
   Info,
   Phone,
   ShieldCheck,
@@ -21,6 +21,7 @@ import { usePublicTournaments } from '@/hooks/useDomainData';
 import { toFriendlyError } from '@/lib/errors';
 import {
   availablePaymentMethods,
+  buildTeamPlayers,
   GUEST_PAYMENT_METHODS,
   validateGuestRegistration,
 } from '@/lib/guest-registration';
@@ -44,10 +45,9 @@ export function RegisterPage() {
   const [contextLoading, setContextLoading] = useState(false);
   const [contextError, setContextError] = useState<string | null>(null);
 
-  const [playerName, setPlayerName] = useState('');
   const [phone, setPhone] = useState('');
   const [teamName, setTeamName] = useState('');
-  const [gameId, setGameId] = useState('');
+  const [playerNames, setPlayerNames] = useState<string[]>(['']);
   const [playerDetails, setPlayerDetails] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('bKash');
   const [transactionId, setTransactionId] = useState('');
@@ -72,6 +72,12 @@ export function RegisterPage() {
       .then((next) => {
         if (!active) return;
         setContext(next);
+        setPlayerNames((current) => {
+          const size = Math.min(30, Math.max(1, Number(next.teamSize) || 11));
+          const resized = current.slice(0, size);
+          while (resized.length < size) resized.push('');
+          return resized;
+        });
         const methods = availablePaymentMethods(next);
         if (methods.length > 0) {
           setPaymentMethod((current) => (methods.includes(current) ? current : methods[0]));
@@ -99,6 +105,7 @@ export function RegisterPage() {
   const methods = useMemo(() => availablePaymentMethods(context), [context]);
   const selectedTournament = tournaments.find((item) => item.id === selectedId);
   const fee = context?.entryFee ?? selectedTournament?.entryFee ?? 0;
+  const teamSize = Math.min(30, Math.max(1, Number(context?.teamSize ?? selectedTournament?.teamSize ?? 11) || 11));
   const slotsLabel = context?.maxParticipants
     ? `${context.availableSlots ?? 0} of ${context.maxParticipants} slots left`
     : 'Open slots';
@@ -128,16 +135,19 @@ export function RegisterPage() {
       notify('Choose a tournament first.', 'error');
       return;
     }
-    const validationError = validateGuestRegistration({
-      playerName,
-      phone,
-      teamName,
-      gameId,
-      playerDetails,
-      paymentMethod,
-      transactionId,
-      screenshot,
-    });
+    const teamPlayers = buildTeamPlayers(playerNames);
+    const validationError = validateGuestRegistration(
+      {
+        phone,
+        teamName,
+        playerNames,
+        playerDetails,
+        paymentMethod,
+        transactionId,
+        screenshot,
+      },
+      teamSize,
+    );
     if (validationError) {
       notify(validationError, 'error');
       return;
@@ -160,10 +170,9 @@ export function RegisterPage() {
       const path = await uploadPaymentScreenshot(screenshot as File, selectedId);
       const registration = await createGuestRegistration({
         tournamentId: selectedId,
-        playerName,
         phone,
         teamName,
-        gameId,
+        teamPlayers,
         playerDetails,
         paymentMethod,
         transactionId,
@@ -249,18 +258,8 @@ export function RegisterPage() {
             <div className="reg-section-head">
               <span className="reg-step">02</span>
               <div>
-                <h2>Player & team details</h2>
-                <p>These details are saved with your entry. Nothing here creates an account.</p>
-              </div>
-            </div>
-            <div className="grid-2">
-              <div className="field">
-                <label htmlFor="reg-player"><UserRound size={14} /> Player name</label>
-                <input id="reg-player" className="input" value={playerName} onChange={(event) => setPlayerName(event.target.value)} placeholder="Full name" required />
-              </div>
-              <div className="field">
-                <label htmlFor="reg-phone"><Phone size={14} /> Phone number</label>
-                <input id="reg-phone" className="input" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="01XXXXXXXXX" required />
+                <h2>Players & team details</h2>
+                <p>Each player gets a separate box. The first player is saved as the captain.</p>
               </div>
             </div>
             <div className="grid-2">
@@ -269,19 +268,48 @@ export function RegisterPage() {
                 <input id="reg-team" className="input" value={teamName} onChange={(event) => setTeamName(event.target.value)} placeholder="e.g. Banglar Bagh" required />
               </div>
               <div className="field">
-                <label htmlFor="reg-game"><Gamepad2 size={14} /> Game ID</label>
-                <input id="reg-game" className="input" value={gameId} onChange={(event) => setGameId(event.target.value)} placeholder="In-game ID" required />
+                <label htmlFor="reg-phone"><Phone size={14} /> Phone number</label>
+                <input id="reg-phone" className="input" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="01XXXXXXXXX" required />
               </div>
             </div>
-            <div className="field">
-              <label htmlFor="reg-details">Player details</label>
+            <div className="player-grid">
+              {Array.from({ length: teamSize }, (_, index) => (
+                <div className={`field player-box${index === 0 ? ' player-box-captain' : ''}`} key={index}>
+                  <label htmlFor={`reg-player-${index + 1}`}>
+                    {index === 0 ? <Crown size={14} /> : <UserRound size={14} />}
+                    Player {index + 1}{index === 0 ? ' · Captain' : ''}
+                  </label>
+                  <input
+                    id={`reg-player-${index + 1}`}
+                    className="input"
+                    value={playerNames[index] ?? ''}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setPlayerNames((current) => {
+                        const next = current.slice(0, teamSize);
+                        while (next.length < teamSize) next.push('');
+                        next[index] = value;
+                        return next;
+                      });
+                    }}
+                    placeholder={index === 0 ? 'Captain’s full name' : 'Full name (optional)'}
+                    required={index === 0}
+                  />
+                </div>
+              ))}
+            </div>
+            <span className="field-hint">
+              {teamSize} player slots for this tournament. The first name is the captain; leave a later box blank if that player is not confirmed yet.
+            </span>
+            <div className="field" style={{ marginTop: 14 }}>
+              <label htmlFor="reg-details">Squad notes</label>
               <textarea
                 id="reg-details"
                 className="textarea"
-                rows={4}
+                rows={3}
                 value={playerDetails}
                 onChange={(event) => setPlayerDetails(event.target.value)}
-                placeholder="Role, squad details, or anything the organiser should know"
+                placeholder="Anything else the organiser should know about the team"
                 required
               />
               <span className="field-hint">Used only by the organiser reviewing your entry.</span>

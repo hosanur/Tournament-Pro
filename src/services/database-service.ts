@@ -35,6 +35,7 @@ import type {
   SiteContent,
   SlotInfo,
   Team,
+  TeamPlayer,
   Tournament,
   TournamentStatus,
   Visibility,
@@ -499,6 +500,7 @@ export interface TournamentInput {
   visibility: Visibility;
   entryFee: number;
   maxParticipants: number;
+  teamSize: number;
   registrationOpen: boolean;
   registrationDeadline: string;
   areaId?: string;
@@ -521,6 +523,7 @@ export async function createTournament(input: TournamentInput, actorUid: string)
       visibility: input.visibility,
       entry_fee: input.entryFee,
       max_participants: input.maxParticipants,
+      team_size: input.teamSize,
       registration_open: input.registrationOpen,
       registration_deadline: input.registrationDeadline ? new Date(input.registrationDeadline).toISOString() : null,
       area_id: input.areaId || null,
@@ -546,6 +549,7 @@ export async function updateTournament(id: string, patch: Partial<TournamentInpu
   if (patch.visibility !== undefined) row.visibility = patch.visibility;
   if (patch.entryFee !== undefined) row.entry_fee = patch.entryFee;
   if (patch.maxParticipants !== undefined) row.max_participants = patch.maxParticipants;
+  if (patch.teamSize !== undefined) row.team_size = patch.teamSize;
   if (patch.registrationOpen !== undefined) row.registration_open = patch.registrationOpen;
   if (patch.registrationDeadline !== undefined) {
     row.registration_deadline = patch.registrationDeadline ? new Date(patch.registrationDeadline).toISOString() : null;
@@ -565,10 +569,9 @@ export const PAYMENT_SCREENSHOT_BUCKET = 'payment-screenshots';
 
 export interface CreateGuestRegistrationInput {
   tournamentId: string;
-  playerName: string;
   phone: string;
   teamName: string;
-  gameId: string;
+  teamPlayers: TeamPlayer[];
   playerDetails: string;
   paymentMethod: PaymentMethod;
   transactionId: string;
@@ -624,10 +627,9 @@ export async function getRegistrationContext(tournamentId: string): Promise<Regi
 export async function createGuestRegistration(input: CreateGuestRegistrationInput): Promise<Registration> {
   const { data, error } = await getSupabase().rpc('create_guest_registration', {
     p_tournament_id: input.tournamentId,
-    p_player_name: input.playerName,
     p_phone: input.phone,
     p_team_name: input.teamName,
-    p_game_id: input.gameId,
+    p_team_players: input.teamPlayers,
     p_player_details: input.playerDetails,
     p_payment_method: input.paymentMethod,
     p_transaction_id: input.transactionId,

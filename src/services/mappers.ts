@@ -21,6 +21,7 @@ import type {
   SiteContent,
   SlotInfo,
   Team,
+  TeamPlayer,
   Tournament,
 } from '@/types';
 
@@ -37,6 +38,19 @@ function optionalDate(value: unknown): Date | undefined {
 
 function nullableString(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
+}
+
+function mapTeamPlayers(value: unknown): TeamPlayer[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => {
+      const row = item as Record<string, unknown>;
+      return {
+        name: String(row.name ?? row.playerName ?? row.player_name ?? '').trim(),
+        isCaptain: row.isCaptain === true || row.is_captain === true,
+      };
+    })
+    .filter((player) => player.name.length > 0);
 }
 
 function nullableNumber(value: unknown): number | null {
@@ -112,6 +126,7 @@ export function mapTournament(row: Row): Tournament {
     visibility: row.visibility as Tournament['visibility'],
     entryFee: Number(row.entry_fee ?? 0),
     maxParticipants: Number(row.max_participants ?? 0),
+    teamSize: Number(row.team_size ?? row.teamSize ?? 11),
     registrationOpen: row.registration_open === true,
     ...(row.registration_deadline ? { registrationDeadline: optionalDate(row.registration_deadline) } : {}),
     ...(row.area_id ?? row.areaId ? { areaId: String(row.area_id ?? row.areaId) } : {}),
@@ -292,7 +307,7 @@ export function mapRegistration(row: Row): Registration {
     phoneDigits: String(row.phoneDigits ?? row.phone_digits ?? phone.replace(/\D/g, '')),
     email: String(row.email ?? ''),
     teamMembers: String(row.teamMembers ?? row.team_members ?? ''),
-    gameId: String(row.gameId ?? row.game_id ?? ''),
+    teamPlayers: mapTeamPlayers(row.teamPlayers ?? row.team_players),
     paymentMethod: (row.paymentMethod ?? row.payment_method) as Registration['paymentMethod'],
     paymentNumber: String(row.paymentNumber ?? row.payment_number ?? ''),
     transactionId: String(row.transactionId ?? row.transaction_id ?? ''),
@@ -326,6 +341,7 @@ export function mapSlotInfo(row: Row): SlotInfo {
     maxParticipants: Number(row.maxParticipants ?? row.max_participants ?? 0),
     taken: Number(row.taken ?? 0),
     availableSlots: available === null || available === undefined ? null : Number(available),
+    teamSize: Number(row.teamSize ?? row.team_size ?? 11),
     registrationOpen: Boolean(row.registrationOpen ?? row.registration_open),
     ...(row.registrationDeadline ?? row.registration_deadline
       ? { registrationDeadline: optionalDate(row.registrationDeadline ?? row.registration_deadline) }

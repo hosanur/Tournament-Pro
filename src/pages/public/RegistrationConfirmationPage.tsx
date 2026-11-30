@@ -97,7 +97,7 @@ export function RegistrationConfirmationPage() {
           <div className="registration-meta">
             <span><strong>Team</strong> {registration.teamName}</span>
             <span><strong>Captain</strong> {registration.captainName}</span>
-            <span><strong>Game ID</strong> {registration.gameId}</span>
+            <span><strong>Squad</strong> {registration.teamPlayers.length ? registration.teamPlayers.map((player) => player.name).join(', ') : '—'}</span>
             <span><strong>Email</strong> {registration.email}</span>
             <span><strong>Phone</strong> {registration.phone}</span>
             <span><strong>Fee</strong> {formatMoney(registration.amount)}</span>

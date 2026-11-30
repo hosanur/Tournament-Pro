@@ -16,12 +16,12 @@ The audit below was a point-in-time snapshot. A follow-up completion pass has si
 - Added admin navigation for Organizer desk, Payment ledger, Revenue, Areas and Organizers with permission checks.
 - Created `AreasPage.tsx`, `OrganizersPage.tsx`, `PaymentsPage.tsx` and `RevenuePage.tsx` using the existing Supabase RPCs and RLS scoping.
 - Added payment-attempt and revenue CSV exports plus styles for status lookup, organizer desk, stat grids and report tables.
-- Updated `README.md`, `docs/SUPABASE_SETUP.md` and `docs/DEPLOYMENT.md` for the guest-first, multi-area manual-payment workflow and migrations through `0015`.
+- Updated `README.md`, `docs/SUPABASE_SETUP.md` and `docs/DEPLOYMENT.md` for the guest-first, multi-area manual-payment workflow and migrations through `0016`.
 
 Verification after the completion pass:
 
 - `npm.cmd run typecheck` — passed.
-- `npm.cmd test` — 5 files / 30 tests passed.
+- `npm.cmd test` — 6 files / 34 tests passed.
 - `npm.cmd run build` — passed.
 
 Still external to code and therefore not completed here: entering real organiser payment numbers in Supabase, opening tournament registration, live Supabase E2E/RLS verification, git commit/push, Vercel deploy, database export and secure `.env` backup. The historical sections below remain useful as the original audit record.
@@ -74,14 +74,15 @@ That committed baseline includes:
 
 - `src/pages/public/RegisterPage.tsx` rewritten as a **guest registration** page.
 - Required guest fields:
-  - Player Name
   - Phone Number
   - Team Name
-  - Game ID
-  - Player Details
+  - Captain name in the first player box
+  - One optional player box for every additional slot in the tournament's `team_size`
+  - Squad notes
   - Payment method
   - Transaction ID
   - Payment screenshot
+- The first entered player is stored as captain (`isCaptain: true`); Game ID is no longer collected.
 - No login/signup is required to submit a registration.
 - `src/lib/guest-registration.ts` adds client-side validation methods:
   - `validateGuestRegistration`
@@ -165,7 +166,7 @@ Migration `0014_multi_area_guest_registration.sql` adds `public.registration_pay
 - `src/pages/admin/OrganizerDeskPage.tsx` created with:
   - scoped tournament filtering
   - scoped registration list
-  - search by Registration ID, player, team, phone, Game ID, TrxID
+  - search by Registration ID, player, captain, team, phone, squad names, TrxID
   - approve / reject payment actions
   - reject registration action
   - screenshot proof opening via signed URL
@@ -629,7 +630,7 @@ Added:
 - `phone_digits`
 - `user_id` is now nullable so guests can register.
 - `email` defaults to empty string.
-- Unique partial indexes prevent active duplicate guest phone numbers and Game IDs per tournament.
+- Unique partial indexes prevent active duplicate guest phone numbers per tournament; the legacy Game ID indexes were removed because Game ID is no longer collected.
 
 ### 6.4 Storage buckets
 

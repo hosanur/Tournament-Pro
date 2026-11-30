@@ -224,9 +224,9 @@ export function StatusLookupPage() {
               <span className="eyebrow">Registration</span>
               <h2 style={{ margin: '8px 0 16px' }}>{result.teamName}</h2>
               <div className="registration-meta">
-                <span><strong>Player</strong> {result.playerName}</span>
+                <span><strong>Captain</strong> {result.captainName || result.playerName}</span>
                 <span><strong>Phone</strong> {result.phone}</span>
-                <span><strong>Game ID</strong> {result.gameId}</span>
+                <span><strong>Squad</strong> {result.teamPlayers.length ? result.teamPlayers.map((player) => player.name).join(', ') : '—'}</span>
                 <span><strong>Area</strong> {result.areaName || '—'}</span>
                 <span><strong>Tournament</strong> {result.tournamentName || '—'}</span>
                 <span><strong>Fee</strong> {formatMoney(result.amount)}</span>

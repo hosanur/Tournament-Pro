@@ -84,8 +84,15 @@ export function OrganizerDeskPage() {
     return registrations
       .filter((registration) => scopedIds.has(registration.tournamentId))
       .filter((registration) => !tournamentFilter || registration.tournamentId === tournamentFilter)
-      .filter((registration) => !term || [registration.registrationCode, registration.playerName, registration.teamName, registration.phone, registration.gameId, registration.transactionId]
-        .some((value) => value.toLowerCase().includes(term)))
+      .filter((registration) => !term || [
+        registration.registrationCode,
+        registration.playerName,
+        registration.captainName,
+        registration.teamName,
+        registration.phone,
+        registration.teamPlayers.map((player) => player.name).join(' '),
+        registration.transactionId,
+      ].some((value) => value.toLowerCase().includes(term)))
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [registrations, scopedIds, search, tournamentFilter]);
 
