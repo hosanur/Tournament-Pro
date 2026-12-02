@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { LayoutGrid, Menu, Trophy, X } from 'lucide-react';
+import { PushNotificationsButton } from '@/components/domain/PushNotificationsButton';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { UserMenu } from './UserMenu';
 import { contentValue } from '@/lib/content';
@@ -57,6 +58,7 @@ export function PublicLayout() {
           </div>
 
           <div className="nav-actions">
+            <PushNotificationsButton />
             <ThemeToggle />
             {isAuthenticated ? (
               <>

@@ -4,6 +4,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
+    { "source": "/sw.js", "destination": "/sw.js" },
+    { "source": "/icon.svg", "destination": "/icon.svg" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
