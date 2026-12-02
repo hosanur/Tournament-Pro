@@ -89,7 +89,7 @@ Visitors need no account. `public_viewer` is the fallback role for signed-in acc
 
 The public flow is guest-first. A player never needs to sign up or sign in.
 
-1. Open **Register**, choose a published tournament and complete the guest form: team name, phone, one box per player, squad notes, payment method, Transaction ID and screenshot. The number of player boxes comes from the tournament's **Players per team** setting (default 11); the first entered name becomes the captain and later boxes are optional.
+1. Open **Register**, choose a published tournament and complete the guest form: team name, phone, player boxes, squad notes, payment method, Transaction ID and screenshot. The number of player boxes comes from the tournament's **Players per team** setting (default 11); the first entered name becomes the captain and later boxes are optional. Setting it to **0** removes the fixed limit: the form starts with no player boxes and lets the guest add up to 30 optional players.
 2. Payment numbers come from `get_registration_context(tournament_id)`, which reads only the organiser assigned to that tournament. No global payment setting is used.
 3. The browser uploads the screenshot to the private `payment-screenshots` bucket and calls `create_guest_registration`. The row is created as **pending**; the client cannot confirm it.
 4. The player is redirected to `/status?code=...&phone=...`. The status page accepts the same Registration ID + phone pair at any time and needs no password.

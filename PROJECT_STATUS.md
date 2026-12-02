@@ -78,6 +78,7 @@ That committed baseline includes:
   - Team Name
   - Captain name in the first player box
   - One optional player box for every additional slot in the tournament's `team_size`
+  - When `team_size` is `0`, no fixed squad limit is applied: the form starts with no player boxes and allows up to 30 optional players; the first entered name is still the captain
   - Squad notes
   - Payment method
   - Transaction ID

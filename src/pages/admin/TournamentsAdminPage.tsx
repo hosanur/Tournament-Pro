@@ -207,7 +207,7 @@ export function TournamentsAdminPage() {
                     <td>
                       <strong>{formatMoney(tournament.entryFee)}</strong>
                       <span className="faint" style={{ display: 'block', fontSize: '0.74rem', marginTop: 3 }}>
-                        {tournament.maxParticipants > 0 ? `${tournament.maxParticipants} slots` : 'Unlimited'} · {tournament.teamSize} players/team · {tournament.registrationOpen ? 'open' : 'closed'}
+                        {tournament.maxParticipants > 0 ? `${tournament.maxParticipants} slots` : 'Unlimited'} · {tournament.teamSize > 0 ? `${tournament.teamSize} players/team` : 'Up to 30 players/team'} · {tournament.registrationOpen ? 'open' : 'closed'}
                       </span>
                     </td>
                     <td className="muted" style={{ fontSize: '0.82rem' }}>
@@ -372,14 +372,14 @@ export function TournamentsAdminPage() {
                 id="t-team-size"
                 className="input"
                 type="number"
-                min="1"
+                min="0"
                 max="30"
                 step="1"
                 value={input.teamSize}
                 onChange={(event) => setInput({ ...input, teamSize: Number(event.target.value) })}
                 required
               />
-              <span className="field-hint">Guest form shows this many player boxes. The first player becomes captain.</span>
+              <span className="field-hint">0 means no fixed limit (up to 30 players); the guest form starts with no player boxes. The first added player becomes captain.</span>
             </div>
           </div>
           <div className="grid-2">

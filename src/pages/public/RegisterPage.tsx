@@ -9,6 +9,7 @@ import {
   Crown,
   Info,
   Phone,
+  Plus,
   ShieldCheck,
   Trophy,
   UploadCloud,
@@ -23,6 +24,9 @@ import {
   availablePaymentMethods,
   buildTeamPlayers,
   GUEST_PAYMENT_METHODS,
+  MAX_TEAM_PLAYERS,
+  normalizeTeamSize,
+  teamPlayerLimit,
   validateGuestRegistration,
 } from '@/lib/guest-registration';
 import { formatDate, formatMoney } from '@/lib/format';
@@ -73,7 +77,8 @@ export function RegisterPage() {
         if (!active) return;
         setContext(next);
         setPlayerNames((current) => {
-          const size = Math.min(30, Math.max(1, Number(next.teamSize) || 11));
+          const size = normalizeTeamSize(next.teamSize);
+          if (size === 0) return [];
           const resized = current.slice(0, size);
           while (resized.length < size) resized.push('');
           return resized;
@@ -105,7 +110,10 @@ export function RegisterPage() {
   const methods = useMemo(() => availablePaymentMethods(context), [context]);
   const selectedTournament = tournaments.find((item) => item.id === selectedId);
   const fee = context?.entryFee ?? selectedTournament?.entryFee ?? 0;
-  const teamSize = Math.min(30, Math.max(1, Number(context?.teamSize ?? selectedTournament?.teamSize ?? 11) || 11));
+  const configuredTeamSize = normalizeTeamSize(context?.teamSize ?? selectedTournament?.teamSize ?? 11);
+  const isFlexibleTeam = configuredTeamSize === 0;
+  const teamSizeLimit = teamPlayerLimit(configuredTeamSize);
+  const visiblePlayerSlots = isFlexibleTeam ? playerNames.length : configuredTeamSize;
   const slotsLabel = context?.maxParticipants
     ? `${context.availableSlots ?? 0} of ${context.maxParticipants} slots left`
     : 'Open slots';
@@ -146,7 +154,7 @@ export function RegisterPage() {
         transactionId,
         screenshot,
       },
-      teamSize,
+      configuredTeamSize,
     );
     if (validationError) {
       notify(validationError, 'error');
@@ -259,7 +267,11 @@ export function RegisterPage() {
               <span className="reg-step">02</span>
               <div>
                 <h2>Players & team details</h2>
-                <p>Each player gets a separate box. The first player is saved as the captain.</p>
+                <p>
+                  {isFlexibleTeam
+                    ? 'Player names are optional for this tournament. Add players up to 30; the first name becomes captain.'
+                    : 'Each player gets a separate box. The first player is saved as the captain.'}
+                </p>
               </div>
             </div>
             <div className="grid-2">
@@ -272,8 +284,13 @@ export function RegisterPage() {
                 <input id="reg-phone" className="input" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="01XXXXXXXXX" required />
               </div>
             </div>
+            {isFlexibleTeam && playerNames.length === 0 && (
+              <div className="notice" style={{ marginTop: 14 }}>
+                <Info size={16} /> Player names are not required here. Add players only if you want them saved with this registration.
+              </div>
+            )}
             <div className="player-grid">
-              {Array.from({ length: teamSize }, (_, index) => (
+              {Array.from({ length: visiblePlayerSlots }, (_, index) => (
                 <div className={`field player-box${index === 0 ? ' player-box-captain' : ''}`} key={index}>
                   <label htmlFor={`reg-player-${index + 1}`}>
                     {index === 0 ? <Crown size={14} /> : <UserRound size={14} />}
@@ -286,20 +303,44 @@ export function RegisterPage() {
                     onChange={(event) => {
                       const value = event.target.value;
                       setPlayerNames((current) => {
-                        const next = current.slice(0, teamSize);
-                        while (next.length < teamSize) next.push('');
+                        const next = isFlexibleTeam ? current.slice(0, MAX_TEAM_PLAYERS) : current.slice(0, configuredTeamSize);
+                        while (next.length <= index) next.push('');
                         next[index] = value;
                         return next;
                       });
                     }}
                     placeholder={index === 0 ? 'Captain’s full name' : 'Full name (optional)'}
-                    required={index === 0}
+                    required={!isFlexibleTeam && index === 0}
                   />
                 </div>
               ))}
             </div>
+            {isFlexibleTeam && (
+              <div className="row wrap" style={{ gap: 8, marginBottom: 10 }}>
+                {playerNames.length < MAX_TEAM_PLAYERS && (
+                  <button
+                    type="button"
+                    className="btn btn-glass btn-sm"
+                    onClick={() => setPlayerNames((current) => [...current.slice(0, MAX_TEAM_PLAYERS - 1), ''])}
+                  >
+                    <Plus size={15} /> Add player
+                  </button>
+                )}
+                {playerNames.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-glass btn-sm"
+                    onClick={() => setPlayerNames((current) => current.slice(0, -1))}
+                  >
+                    Remove last box
+                  </button>
+                )}
+              </div>
+            )}
             <span className="field-hint">
-              {teamSize} player slots for this tournament. The first name is the captain; leave a later box blank if that player is not confirmed yet.
+              {isFlexibleTeam
+                ? `No fixed player limit. Add up to ${MAX_TEAM_PLAYERS} players; the first name becomes captain.`
+                : `${teamSizeLimit} player slots for this tournament. The first name is the captain; leave a later box blank if that player is not confirmed yet.`}
             </span>
             <div className="field" style={{ marginTop: 14 }}>
               <label htmlFor="reg-details">Squad notes</label>
