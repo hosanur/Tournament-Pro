@@ -1,0 +1,6 @@
+project_id = "jnepdfgdgtpibvyoyzze"
+
+# Called by pg_net from Postgres, which cannot send a Supabase JWT.
+# The function enforces its own x-push-secret header instead.
+[functions.send-push]
+verify_jwt = false
