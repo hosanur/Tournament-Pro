@@ -112,7 +112,8 @@ export function TournamentsAdminPage() {
     event.preventDefault();
     setSaving(true);
     try {
-      const { areaId, organizerId, ...base } = input;
+      const normalizedStatus = input.registrationOpen ? 'registration' : input.status;
+      const { areaId, organizerId, ...base } = { ...input, status: normalizedStatus };
       const dates = {
         startDate: input.startDate || new Date().toISOString().slice(0, 10),
         endDate: input.endDate || input.startDate || new Date().toISOString().slice(0, 10),
@@ -207,7 +208,7 @@ export function TournamentsAdminPage() {
                     <td>
                       <strong>{formatMoney(tournament.entryFee)}</strong>
                       <span className="faint" style={{ display: 'block', fontSize: '0.74rem', marginTop: 3 }}>
-                        {tournament.maxParticipants > 0 ? `${tournament.maxParticipants} slots` : 'Unlimited'} · {tournament.teamSize > 0 ? `${tournament.teamSize} players/team` : 'Up to 30 players/team'} · {tournament.registrationOpen ? 'open' : 'closed'}
+                        {tournament.maxParticipants > 0 ? `${tournament.maxParticipants} slots` : 'Unlimited'} · {tournament.teamSize > 0 ? `${tournament.teamSize} players/team` : 'Up to 30 players/team'} · {tournament.registrationOpen && tournament.status === 'registration' ? 'open' : 'closed'}
                       </span>
                     </td>
                     <td className="muted" style={{ fontSize: '0.82rem' }}>
@@ -322,12 +323,21 @@ export function TournamentsAdminPage() {
           <div className="grid-2">
             <div className="field">
               <label htmlFor="t-status">Status</label>
-              <select id="t-status" className="select" value={input.status} onChange={(event) => setInput({ ...input, status: event.target.value as TournamentStatus })}>
+              <select
+                id="t-status"
+                className="select"
+                value={input.status}
+                onChange={(event) => {
+                  const status = event.target.value as TournamentStatus;
+                  setInput({ ...input, status, registrationOpen: status === 'registration' });
+                }}
+              >
                 <option value="draft">Draft</option>
                 <option value="registration">Registration</option>
                 <option value="ongoing">Ongoing</option>
                 <option value="completed">Completed</option>
               </select>
+              <span className="field-hint">Choosing Registration opens guest registration; other statuses close it.</span>
             </div>
             <div className="field">
               <label htmlFor="t-visibility">Visibility</label>
@@ -401,11 +411,18 @@ export function TournamentsAdminPage() {
                   id="t-registration-open"
                   type="checkbox"
                   checked={input.registrationOpen}
-                  onChange={(event) => setInput({ ...input, registrationOpen: event.target.checked })}
+                  onChange={(event) => {
+                    const registrationOpen = event.target.checked;
+                    setInput({
+                      ...input,
+                      registrationOpen,
+                      status: registrationOpen ? 'registration' : input.status,
+                    });
+                  }}
                 />
                 <span>Accept new registrations</span>
               </label>
-              <span className="field-hint">Players can submit only when this is on, the event is public, and its status is “registration”.</span>
+              <span className="field-hint">Turning this on also sets the status to Registration. Players can submit only when the event is public, the deadline has not passed, and slots are available.</span>
             </div>
           </div>
         </form>
